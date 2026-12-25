@@ -1,4 +1,24 @@
+User-agent: Googlebot
+Allow: /
+Disallow: /i/
+Disallow: /api/
+
+User-agent: Bingbot
+Allow: /
+Disallow: /i/
+Disallow: /api/
+
 User-agent: Twitterbot
+Allow: /
+Disallow: /i/
+Disallow: /api/
+
+User-agent: OAI-SearchBot
+Allow: /
+Disallow: /i/
+Disallow: /api/
+
+User-agent: PerplexityBot
 Allow: /
 Disallow: /i/
 Disallow: /api/

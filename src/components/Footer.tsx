@@ -18,25 +18,34 @@ export function Footer({ onOpenLegal }: FooterProps) {
           </span>
         </div>
 
-        <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 font-mono text-[11px]">
+        <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 font-mono text-[11px]">
+          <a href="/docs" className="inline-flex min-h-[24px] items-center px-1 transition-colors hover:text-[var(--ink-primary)]">
+            Docs
+          </a>
+          <a href="/faq" className="inline-flex min-h-[24px] items-center px-1 transition-colors hover:text-[var(--ink-primary)]">
+            FAQ
+          </a>
+          <a href="/self-hosting" className="inline-flex min-h-[24px] items-center px-1 transition-colors hover:text-[var(--ink-primary)]">
+            Self-host
+          </a>
           <button
             type="button"
             onClick={() => onOpenLegal('privacy')}
-            className="transition-colors hover:text-[var(--ink-primary)]"
+            className="inline-flex min-h-[24px] items-center px-1 transition-colors hover:text-[var(--ink-primary)]"
           >
             Privacy
           </button>
           <button
             type="button"
             onClick={() => onOpenLegal('terms')}
-            className="transition-colors hover:text-[var(--ink-primary)]"
+            className="inline-flex min-h-[24px] items-center px-1 transition-colors hover:text-[var(--ink-primary)]"
           >
             Terms
           </button>
           <button
             type="button"
             onClick={() => onOpenLegal('abuse')}
-            className="transition-colors hover:text-[var(--ink-primary)]"
+            className="inline-flex min-h-[24px] items-center px-1 transition-colors hover:text-[var(--ink-primary)]"
           >
             Report abuse
           </button>
@@ -44,7 +53,7 @@ export function Footer({ onOpenLegal }: FooterProps) {
             href="https://github.com/Harsh-singh-9326/ClipCli"
             target="_blank"
             rel="noopener noreferrer"
-            className="transition-colors hover:text-[var(--ink-primary)]"
+            className="inline-flex min-h-[24px] items-center px-1 transition-colors hover:text-[var(--ink-primary)]"
           >
             GitHub
           </a>

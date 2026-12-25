@@ -9,7 +9,7 @@
     "dev:worker": "wrangler dev --local --port 8787",
     "dev:full": "npm run build:client && wrangler dev --local --port 8787",
     "build": "npm run typecheck && npm run build:client && npm run build:server && npm run build:worker",
-    "build:client": "vite build",
+    "build:client": "vite build && node scripts/build-seo-pages.mjs",
     "build:server": "npx esbuild server/src/index.ts --bundle --platform=node --format=esm --packages=external --outfile=dist/server/index.mjs",
     "build:worker": "wrangler deploy --dry-run --outdir dist/worker",
     "preview": "npm run build:client && wrangler dev --local --port 8787",

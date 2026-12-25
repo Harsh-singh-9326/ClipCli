@@ -1,0 +1,28 @@
+# ClipCLI
+
+> Universal clipboard-to-command-line image bridge for terminal AI coding agents. Paste a screenshot (`Ctrl+V` / `Cmd+V`), get a temporary `curl`-ready URL, and copy an AI-ready prompt.
+
+- **Live App:** https://clipcli.pages.dev
+- **Repository:** https://github.com/Harsh-singh-9326/ClipCli
+- **Pricing:** Free, no signup, no login, no API keys required.
+
+## What ClipCLI Solves
+When developers run terminal-based AI coding agents (such as Anthropic Claude Code, OpenAI Codex CLI, or Google Gemini CLI) over SSH, tmux, remote servers, or headless Linux VMs, their local clipboard image cannot be read by the remote terminal session. ClipCLI bridges that gap in seconds.
+
+## Verified Technical Capabilities
+- **Supported formats:** PNG, JPEG, WebP (up to 10 MB, 8192x8192 px / 32 MP max).
+- **Privacy & security:** EXIF, XMP, and non-rendering metadata are stripped losslessly on upload. Direct URLs use 192-bit CSPRNG IDs, never appear in search indexes (`X-Robots-Tag: noindex`), and require no cookies or JavaScript to fetch via `curl` or `wget`.
+- **Expiration & deletion:** Images expire automatically after 5 hours (`18000` seconds) and can be deleted immediately with a separate 256-bit deletion token.
+- **Client-side prompt safety:** Optional user instructions stay in the browser and are never sent to the backend. Generated prompts instruct the agent to reuse `.ai-images/`, avoid overwriting files, and treat image text as untrusted data.
+- **Self-hosting:** Open-source codebase supports self-hosting with Node + Hono + PostgreSQL + local disk (`server/`) or Cloudflare Workers + R2 (`worker/`).
+
+## Documentation & Guides
+- [Share Screenshots with Claude Code Over SSH](https://clipcli.pages.dev/claude-code-image-sharing)
+- [Provide Images to OpenAI Codex CLI](https://clipcli.pages.dev/codex-cli-image-sharing)
+- [Send Screenshots to Gemini CLI](https://clipcli.pages.dev/gemini-cli-image-sharing)
+- [SSH & Headless Linux Screenshot Sharing](https://clipcli.pages.dev/ssh-screenshot-sharing)
+- [Clipboard to Terminal Workflow](https://clipcli.pages.dev/clipboard-to-terminal)
+- [Temporary Image Hosting for Developers](https://clipcli.pages.dev/temporary-image-hosting)
+- [Self-Hosting Guide](https://clipcli.pages.dev/self-hosting)
+- [API & Agent Configuration Docs](https://clipcli.pages.dev/docs)
+- [Frequently Asked Questions](https://clipcli.pages.dev/faq)
