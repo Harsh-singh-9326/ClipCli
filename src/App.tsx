@@ -61,6 +61,12 @@ export function App() {
     };
   }, []);
 
+  // Anonymous daily unique-visit ping (zero cookies, zero PII)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    fetch('/api/v1/visit', { method: 'POST', keepalive: true }).catch(() => {});
+  }, []);
+
   const countdown = useCountdown(state.upload?.expiresAt ?? null);
 
   useEffect(() => {

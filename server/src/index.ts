@@ -38,11 +38,14 @@ import {
   deleteExpiredRecords,
   deleteImageRecord,
   getActiveImageIds,
+  getAnalyticsSummary,
   getImageRecord,
   getStorageTotals,
+  incrementDailyCounter,
   initDatabaseSchema,
   insertAbuseReport,
   insertImageRecord,
+  recordDailyVisit,
 } from './db';
 import { DiskImageStore } from './disk-storage';
 
@@ -244,9 +247,22 @@ export function createOriginApp(config: ServerConfig, deps: OriginAppDeps) {
     }
   });
 
+  // Internal localhost-only anonymous analytics summary (never proxied publicly)
+  app.get('/internal/stats', async (c) => {
+    try {
+      const [summary, storage] = await Promise.all([
+        getAnalyticsSummary(pool),
+        getStorageTotals(pool),
+      ]);
+      return c.json({ ...summary, activeImages: storage.activeObjects, activeBytes: storage.totalBytes }, 200);
+    } catch {
+      return c.json({ error: 'Stats unavailable' }, 503);
+    }
+  });
+
   // Strict origin-secret authentication on all proxied API and image routes
   app.use('*', async (c, next) => {
-    if (c.req.path === '/internal/healthz') {
+    if (c.req.path === '/internal/healthz' || c.req.path === '/internal/stats') {
       return next();
     }
     const providedSecret = c.req.header('X-ClipCLI-Origin-Secret') ?? '';
@@ -497,6 +513,7 @@ export function createOriginApp(config: ServerConfig, deps: OriginAppDeps) {
         metadataStripped: validated.metadataStripped,
       };
 
+      void incrementDailyCounter(pool, 'uploads_count').catch(() => {});
       return c.json(payload, 201);
     } finally {
       activeUploadsGlobal = Math.max(0, activeUploadsGlobal - 1);
@@ -631,6 +648,16 @@ export function createOriginApp(config: ServerConfig, deps: OriginAppDeps) {
     return c.json(response, 202);
   });
 
+  // Anonymous daily unique-visit counter (daily-rotated salted hash, zero PII/cookies)
+  app.post('/api/v1/visit', async (c) => {
+    const clientIp = getTrustedClientIp(c.req.raw, config.environment);
+    const ua = (c.req.header('User-Agent') ?? '').slice(0, 120);
+    const today = new Date().toISOString().slice(0, 10);
+    const visitorHash = await sha256Hex(`${today}:${config.abuseLogSalt}:${clientIp}:${ua}`);
+    await recordDailyVisit(pool, visitorHash).catch(() => {});
+    return new Response(null, { status: 204 });
+  });
+
   // Direct image retrieval (GET & HEAD)
   const handleDirectImage = async (c: Context, isHead: boolean) => {
     const securityHeaders = buildSecurityHeaders('image', true);
@@ -715,6 +742,7 @@ export function createOriginApp(config: ServerConfig, deps: OriginAppDeps) {
       });
     }
 
+    void incrementDailyCounter(pool, 'downloads_count').catch(() => {});
     return new Response(new Uint8Array(bytes), {
       status: 200,
       headers: {

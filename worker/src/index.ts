@@ -461,6 +461,9 @@ export function createApp() {
     return c.json(outcome.response, 202);
   });
 
+  // Lightweight visit ping parity endpoint for local Worker / E2E
+  app.post('/api/v1/visit', () => new Response(null, { status: 204 }));
+
   // Direct image retrieval (GET & HEAD) — raw image bytes, no cookies/JS needed
   const handleDirectImage = async (c: Context<{ Bindings: Env }>, isHead: boolean) => {
     const config = getRuntimeConfig(c.env);

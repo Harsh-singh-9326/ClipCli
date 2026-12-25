@@ -109,6 +109,17 @@ class InMemoryPgPool {
       return { rows: [], rowCount: 1 };
     }
 
+    if (
+      normalized.startsWith('INSERT INTO daily_visits') ||
+      normalized.startsWith('INSERT INTO daily_stats')
+    ) {
+      return { rows: [], rowCount: 1 };
+    }
+
+    if (normalized.includes('FROM daily_stats')) {
+      return { rows: [], rowCount: 0 };
+    }
+
     throw new Error(`Unhandled mock SQL: ${normalized}`);
   }
 }
