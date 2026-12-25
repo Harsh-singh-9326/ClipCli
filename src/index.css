@@ -1,0 +1,284 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    color-scheme: light;
+    /* Swiss Archival Paper — Light Theme */
+    --bg-page: #f5f4f0;
+    --bg-surface: #fbfaf7;
+    --bg-recessed: #edeae3;
+    --bg-hover: #e7e4dc;
+    --bg-stage: #f0eee8;
+    --bg-code: #f0eee8;
+    /* Structural 1px architectural hairlines */
+    --rule: #dbd7ce;
+    --rule-strong: #c2bdb1;
+    --rule-active: #141413;
+    /* Editorial Ink */
+    --ink-primary: #141413;
+    --ink-secondary: #4e4b45;
+    --ink-muted: #5d5952;
+    /* Signal Vermilion — single intentional hardware accent (>= 5.1:1 with #fff) */
+    --accent: #c43c14;
+    --accent-hover: #a8310e;
+    --accent-ink: #b5350f;
+    --accent-soft: rgba(196, 60, 20, 0.08);
+    --accent-rule: rgba(196, 60, 20, 0.34);
+    /* Semantic status */
+    --ok-ink: #166534;
+    --ok-dot: #15803d;
+    --ok-soft: rgba(21, 128, 61, 0.09);
+    --warn-ink: #92400e;
+    --warn-soft: rgba(180, 83, 9, 0.09);
+    --warn-rule: rgba(180, 83, 9, 0.32);
+    --danger-ink: #b91c1c;
+    --danger-soft: rgba(185, 28, 28, 0.08);
+    --danger-rule: rgba(185, 28, 28, 0.3);
+    /* Subtle tactile depth only where needed */
+    --shadow-dialog: 0 24px 60px -16px rgba(20, 20, 19, 0.24), 0 0 0 1px rgba(20, 20, 19, 0.08);
+    --grid-dot: rgba(20, 20, 19, 0.08);
+  }
+
+  .dark {
+    color-scheme: dark;
+    /* Warm Carbon Instrument — Dark Theme (zero blue-slate cast) */
+    --bg-page: #111110;
+    --bg-surface: #171715;
+    --bg-recessed: #0d0d0c;
+    --bg-hover: #21201d;
+    --bg-stage: #141412;
+    --bg-code: #0e0e0d;
+    /* Structural hairlines */
+    --rule: #282724;
+    --rule-strong: #3d3b36;
+    --rule-active: #f2f0ea;
+    /* Alabaster Ink */
+    --ink-primary: #f2f0ea;
+    --ink-secondary: #a8a49b;
+    --ink-muted: #938f86;
+    /* Signal Vermilion — calibrated for dark mode (>= 5.1:1 white text on --accent, >= 5.8:1 --accent-ink on dark) */
+    --accent: #c43c14;
+    --accent-hover: #d4471d;
+    --accent-ink: #f0764f;
+    --accent-soft: rgba(240, 118, 79, 0.11);
+    --accent-rule: rgba(240, 118, 79, 0.35);
+    /* Semantic status */
+    --ok-ink: #6ee7b7;
+    --ok-dot: #34d399;
+    --ok-soft: rgba(52, 211, 153, 0.1);
+    --warn-ink: #fbbf24;
+    --warn-soft: rgba(251, 191, 36, 0.1);
+    --warn-rule: rgba(251, 191, 36, 0.32);
+    --danger-ink: #f87171;
+    --danger-soft: rgba(248, 113, 113, 0.1);
+    --danger-rule: rgba(248, 113, 113, 0.3);
+    --shadow-dialog: 0 28px 64px -12px rgba(0, 0, 0, 0.78), 0 0 0 1px rgba(255, 255, 255, 0.08);
+    --grid-dot: rgba(242, 240, 234, 0.065);
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not(.light) {
+      color-scheme: dark;
+      --bg-page: #111110;
+      --bg-surface: #171715;
+      --bg-recessed: #0d0d0c;
+      --bg-hover: #21201d;
+      --bg-stage: #141412;
+      --bg-code: #0e0e0d;
+      --rule: #282724;
+      --rule-strong: #3d3b36;
+      --rule-active: #f2f0ea;
+      --ink-primary: #f2f0ea;
+      --ink-secondary: #a8a49b;
+      --ink-muted: #938f86;
+      --accent: #c43c14;
+      --accent-hover: #d4471d;
+      --accent-ink: #f0764f;
+      --accent-soft: rgba(240, 118, 79, 0.11);
+      --accent-rule: rgba(240, 118, 79, 0.35);
+      --ok-ink: #6ee7b7;
+      --ok-dot: #34d399;
+      --ok-soft: rgba(52, 211, 153, 0.1);
+      --warn-ink: #fbbf24;
+      --warn-soft: rgba(251, 191, 36, 0.1);
+      --warn-rule: rgba(251, 191, 36, 0.32);
+      --danger-ink: #f87171;
+      --danger-soft: rgba(248, 113, 113, 0.1);
+      --danger-rule: rgba(248, 113, 113, 0.3);
+      --shadow-dialog: 0 28px 64px -12px rgba(0, 0, 0, 0.78), 0 0 0 1px rgba(255, 255, 255, 0.08);
+      --grid-dot: rgba(242, 240, 234, 0.065);
+    }
+  }
+
+  html {
+    background-color: var(--bg-page);
+    color: var(--ink-primary);
+    font-family: "Inter", -apple-system, BlinkMacSystemFont, "Helvetica Neue", "Segoe UI", sans-serif;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background-color: var(--bg-page);
+    color: var(--ink-primary);
+  }
+
+  code,
+  pre,
+  kbd,
+  .font-mono {
+    font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
+      "Liberation Mono", monospace;
+    font-variant-numeric: tabular-nums;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent-ink);
+    outline-offset: 2px;
+  }
+
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+}
+
+@keyframes clipcli-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes clipcli-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.animate-enter {
+  animation: clipcli-reveal 160ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-fade {
+  animation: clipcli-fade 120ms ease-out both;
+}
+
+@layer components {
+  /* Precision architectural grid texture for the screenshot capture stage */
+  .stage-grid {
+    background-color: var(--bg-stage);
+    background-image: radial-gradient(var(--grid-dot) 1px, transparent 1px);
+    background-size: 20px 20px;
+  }
+
+  /* Subtle archival transparency mat for inspecting light, dark, or transparent PNGs */
+  .specimen-mat {
+    background-color: var(--bg-recessed);
+    background-image:
+      linear-gradient(45deg, var(--grid-dot) 25%, transparent 25%),
+      linear-gradient(-45deg, var(--grid-dot) 25%, transparent 25%),
+      linear-gradient(45deg, transparent 75%, var(--grid-dot) 75%),
+      linear-gradient(-45deg, transparent 75%, var(--grid-dot) 75%);
+    background-size: 16px 16px;
+    background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+  }
+
+  /* Hardware tactile keycap */
+  .keycap {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.75rem;
+    height: 1.75rem;
+    padding: 0 0.5rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    border-radius: 0.25rem;
+    border: 1px solid var(--rule-strong);
+    background-color: var(--bg-surface);
+    color: var(--ink-primary);
+    box-shadow: 0 2px 0 var(--rule-strong);
+  }
+
+  .keycap-sm {
+    align-items: center;
+    justify-content: center;
+    height: 1.25rem;
+    padding: 0 0.35rem;
+    font-size: 0.65rem;
+    font-weight: 600;
+    border-radius: 0.2rem;
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    background-color: rgba(0, 0, 0, 0.24);
+    color: #ffffff;
+  }
+
+  /* Crisp sharp-cornered Swiss instrument buttons (4px radius, never pillowy pills) */
+  .btn-accent {
+    background-color: var(--accent);
+    color: #ffffff;
+    border: 1px solid transparent;
+    transition: background-color 120ms ease, transform 80ms ease;
+  }
+
+  .btn-accent:hover:not(:disabled) {
+    background-color: var(--accent-hover);
+  }
+
+  .btn-accent:active:not(:disabled) {
+    transform: translateY(1px);
+  }
+
+  .btn-outline {
+    background-color: var(--bg-surface);
+    color: var(--ink-primary);
+    border: 1px solid var(--rule-strong);
+    transition: background-color 120ms ease, border-color 120ms ease, transform 80ms ease;
+  }
+
+  .btn-outline:hover:not(:disabled) {
+    background-color: var(--bg-hover);
+    border-color: var(--ink-secondary);
+  }
+
+  .btn-outline:active:not(:disabled) {
+    transform: translateY(1px);
+  }
+
+  .btn-ghost {
+    background-color: transparent;
+    color: var(--ink-secondary);
+    border: 1px solid transparent;
+    transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
+  }
+
+  .btn-ghost:hover:not(:disabled) {
+    background-color: var(--bg-hover);
+    color: var(--ink-primary);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

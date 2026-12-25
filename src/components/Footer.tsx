@@ -1,0 +1,55 @@
+import { APP_NAME, APP_TAGLINE } from '../../shared/constants';
+import { ShieldIcon } from './Icons';
+import type { LegalTab } from './LegalModal';
+
+interface FooterProps {
+  onOpenLegal: (tab: LegalTab) => void;
+}
+
+export function Footer({ onOpenLegal }: FooterProps) {
+  return (
+    <footer className="mt-auto border-t border-[var(--rule)] bg-[var(--bg-page)]">
+      <div className="mx-auto flex max-w-6xl flex-col gap-2.5 px-4 py-3.5 text-xs text-[var(--ink-muted)] sm:flex-row sm:items-center sm:justify-between sm:px-6">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <ShieldIcon className="h-3.5 w-3.5 shrink-0 text-[var(--ink-muted)]" />
+          <span>
+            <strong className="font-medium text-[var(--ink-secondary)]">{APP_NAME}</strong> —{' '}
+            {APP_TAGLINE} Links expire after 5 hours; redact secrets before pasting.
+          </span>
+        </div>
+
+        <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 font-mono text-[11px]">
+          <button
+            type="button"
+            onClick={() => onOpenLegal('privacy')}
+            className="transition-colors hover:text-[var(--ink-primary)]"
+          >
+            Privacy
+          </button>
+          <button
+            type="button"
+            onClick={() => onOpenLegal('terms')}
+            className="transition-colors hover:text-[var(--ink-primary)]"
+          >
+            Terms
+          </button>
+          <button
+            type="button"
+            onClick={() => onOpenLegal('abuse')}
+            className="transition-colors hover:text-[var(--ink-primary)]"
+          >
+            Report abuse
+          </button>
+          <a
+            href="https://github.com/Harsh-singh-9326/ClipCli"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="transition-colors hover:text-[var(--ink-primary)]"
+          >
+            GitHub
+          </a>
+        </div>
+      </div>
+    </footer>
+  );
+}

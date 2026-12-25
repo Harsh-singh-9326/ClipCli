@@ -1,0 +1,346 @@
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import type { Pool } from 'pg';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { createTestPng } from '../../shared/test-images';
+import type { UploadResponse } from '../../shared/types';
+import { DiskImageStore } from '../src/disk-storage';
+import { createOriginApp, type ServerConfig } from '../src/index';
+
+interface StoredRow {
+  id: string;
+  filename: string;
+  mime_type: string;
+  size_bytes: number;
+  width: number;
+  height: number;
+  sha256: string;
+  delete_token_hash: string;
+  metadata_stripped: boolean;
+  created_at: Date;
+  expires_at: Date;
+}
+
+class InMemoryPgPool {
+  readonly rows = new Map<string, StoredRow>();
+  readonly abuseReports: unknown[] = [];
+  failNextInsert = false;
+
+  async query(sql: string, params: unknown[] = []) {
+    const normalized = sql.replace(/\s+/g, ' ').trim();
+
+    if (normalized === 'SELECT 1') {
+      return { rows: [{ '?column?': 1 }], rowCount: 1 };
+    }
+
+    if (normalized.startsWith('INSERT INTO images')) {
+      if (this.failNextInsert) {
+        this.failNextInsert = false;
+        throw new Error('Simulated DB write failure');
+      }
+      const row: StoredRow = {
+        id: params[0] as string,
+        filename: params[1] as string,
+        mime_type: params[2] as string,
+        size_bytes: params[3] as number,
+        width: params[4] as number,
+        height: params[5] as number,
+        sha256: params[6] as string,
+        delete_token_hash: params[7] as string,
+        metadata_stripped: params[8] as boolean,
+        created_at: params[9] as Date,
+        expires_at: params[10] as Date,
+      };
+      this.rows.set(row.id, row);
+      return { rows: [], rowCount: 1 };
+    }
+
+    if (normalized.startsWith('SELECT id, filename')) {
+      const id = params[0] as string;
+      const row = this.rows.get(id);
+      return { rows: row ? [row] : [], rowCount: row ? 1 : 0 };
+    }
+
+    if (normalized.startsWith('DELETE FROM images WHERE id = $1')) {
+      const id = params[0] as string;
+      const existed = this.rows.delete(id);
+      return { rows: [], rowCount: existed ? 1 : 0 };
+    }
+
+    if (normalized.startsWith('DELETE FROM images WHERE expires_at <= NOW()')) {
+      const now = Date.now();
+      const expired: { id: string }[] = [];
+      for (const [id, row] of this.rows) {
+        if (row.expires_at.getTime() <= now) {
+          this.rows.delete(id);
+          expired.push({ id });
+        }
+      }
+      return { rows: expired, rowCount: expired.length };
+    }
+
+    if (normalized.startsWith('SELECT id FROM images WHERE expires_at > NOW()')) {
+      const now = Date.now();
+      const active = Array.from(this.rows.values())
+        .filter((r) => r.expires_at.getTime() > now)
+        .map((r) => ({ id: r.id }));
+      return { rows: active, rowCount: active.length };
+    }
+
+    if (normalized.startsWith('SELECT COUNT(*)::text AS active_objects')) {
+      const now = Date.now();
+      let count = 0;
+      let total = 0;
+      for (const r of this.rows.values()) {
+        if (r.expires_at.getTime() > now) {
+          count += 1;
+          total += r.size_bytes;
+        }
+      }
+      return {
+        rows: [{ active_objects: String(count), total_bytes: String(total) }],
+        rowCount: 1,
+      };
+    }
+
+    if (normalized.startsWith('INSERT INTO abuse_reports')) {
+      this.abuseReports.push(params);
+      return { rows: [], rowCount: 1 };
+    }
+
+    throw new Error(`Unhandled mock SQL: ${normalized}`);
+  }
+}
+
+const TEST_SECRET = '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
+
+describe('ClipCLI Origin Server (PostgreSQL + SSD) security, expiration & recovery', () => {
+  let tmpDir: string;
+  let pool: InMemoryPgPool;
+  let store: DiskImageStore;
+
+  const makeConfig = (overrides?: Partial<ServerConfig>): ServerConfig => ({
+    host: '127.0.0.1',
+    port: 8788,
+    environment: 'production',
+    databaseUrl: 'postgres://mock',
+    storageDir: tmpDir,
+    originSecret: TEST_SECRET,
+    publicBaseUrl: 'https://clipcli.pages.dev',
+    allowedOrigins: ['https://clipcli.pages.dev'],
+    uploadsEnabled: true,
+    ttlSeconds: 18000,
+    maxFileBytes: 10 * 1024 * 1024,
+    maxStorageBytes: 5 * 1024 * 1024 * 1024,
+    maxActiveObjects: 10_000,
+    maxConcurrentUploadsPerIp: 3,
+    maxConcurrentUploadsGlobal: 20,
+    abuseLogSalt: 'test-salt',
+    ...overrides,
+  });
+
+  beforeEach(async () => {
+    tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'clipcli-origin-test-'));
+    pool = new InMemoryPgPool();
+    store = new DiskImageStore(tmpDir);
+    await store.ensureDirectory();
+  });
+
+  afterEach(async () => {
+    await fs.rm(tmpDir, { recursive: true, force: true });
+  });
+
+  it('rejects requests without valid X-ClipCLI-Origin-Secret', async () => {
+    const { app } = createOriginApp(makeConfig(), {
+      pool: pool as unknown as Pool,
+      store,
+    });
+
+    const missing = await app.fetch(new Request('https://origin.local/api/v1/health'));
+    expect(missing.status).toBe(403);
+
+    const wrong = await app.fetch(
+      new Request('https://origin.local/api/v1/health', {
+        headers: { 'X-ClipCLI-Origin-Secret': 'wrong-secret' },
+      }),
+    );
+    expect(wrong.status).toBe(403);
+
+    const ok = await app.fetch(
+      new Request('https://origin.local/api/v1/health', {
+        headers: { 'X-ClipCLI-Origin-Secret': TEST_SECRET },
+      }),
+    );
+    expect(ok.status).toBe(200);
+  });
+
+  it('ignores untrusted X-Forwarded-For spoofing in production rate limiting', async () => {
+    const { app } = createOriginApp(makeConfig(), {
+      pool: pool as unknown as Pool,
+      store,
+    });
+    const png = createTestPng();
+
+    // Attacker sends rotating X-Forwarded-For values while CF-Connecting-IP is absent -> falls back to single key and trips 5/10s burst limit
+    for (let i = 0; i < 5; i += 1) {
+      const res = await app.fetch(
+        new Request('https://origin.local/api/v1/images', {
+          method: 'POST',
+          headers: {
+            'X-ClipCLI-Origin-Secret': TEST_SECRET,
+            'Content-Type': 'image/png',
+            'X-Forwarded-For': `203.0.113.${i + 1}`,
+          },
+          body: png,
+        }),
+      );
+      expect(res.status).toBe(201);
+    }
+
+    const blocked = await app.fetch(
+      new Request('https://origin.local/api/v1/images', {
+        method: 'POST',
+        headers: {
+          'X-ClipCLI-Origin-Secret': TEST_SECRET,
+          'Content-Type': 'image/png',
+          'X-Forwarded-For': '203.0.113.99',
+        },
+        body: png,
+      }),
+    );
+    expect(blocked.status).toBe(429);
+  });
+
+  it('enforces short-lived TTL expiration immediately and cleans up orphaned files', async () => {
+    const { app, runCleanup } = createOriginApp(makeConfig({ ttlSeconds: 1 }), {
+      pool: pool as unknown as Pool,
+      store,
+    });
+    const png = createTestPng();
+
+    const upRes = await app.fetch(
+      new Request('https://origin.local/api/v1/images', {
+        method: 'POST',
+        headers: {
+          'X-ClipCLI-Origin-Secret': TEST_SECRET,
+          'X-ClipCLI-Client-IP': '198.51.100.10',
+          'Content-Type': 'image/png',
+        },
+        body: png,
+      }),
+    );
+    expect(upRes.status).toBe(201);
+    const uploaded = (await upRes.json()) as UploadResponse;
+
+    // Create an orphaned file on disk that has no DB row
+    const orphanId = 'OrphanFileId0123456789abcdefghij';
+    await fs.writeFile(path.join(tmpDir, orphanId), png);
+
+    // Wait past 1-second TTL
+    await new Promise((r) => setTimeout(r, 1100));
+
+    // Immediate expiration enforcement -> 410 Gone
+    const expiredGet = await app.fetch(
+      new Request(`https://origin.local/i/${uploaded.id}`, {
+        headers: { 'X-ClipCLI-Origin-Secret': TEST_SECRET },
+      }),
+    );
+    expect(expiredGet.status).toBe(410);
+
+    // Cleanup sweeps orphan file and is idempotent
+    const stats1 = await runCleanup();
+    expect(stats1.orphansRemoved).toBeGreaterThanOrEqual(1);
+    await expect(fs.access(path.join(tmpDir, orphanId))).rejects.toThrow();
+
+    const stats2 = await runCleanup();
+    expect(stats2.expiredDeleted).toBe(0);
+    expect(stats2.orphansRemoved).toBe(0);
+  });
+
+  it('rolls back SSD file cleanly when DB metadata insert fails (no orphan leak)', async () => {
+    const { app } = createOriginApp(makeConfig(), {
+      pool: pool as unknown as Pool,
+      store,
+    });
+    pool.failNextInsert = true;
+
+    const res = await app.fetch(
+      new Request('https://origin.local/api/v1/images', {
+        method: 'POST',
+        headers: {
+          'X-ClipCLI-Origin-Secret': TEST_SECRET,
+          'Content-Type': 'image/png',
+        },
+        body: createTestPng(),
+      }),
+    );
+    expect(res.status).toBe(503);
+
+    const remainingFiles = await fs.readdir(tmpDir);
+    expect(remainingFiles).toHaveLength(0);
+  });
+
+  it('handles simultaneous concurrent retrieval and deletion safely and rejects >8KB abuse payloads', async () => {
+    const { app } = createOriginApp(makeConfig(), {
+      pool: pool as unknown as Pool,
+      store,
+    });
+
+    const upRes = await app.fetch(
+      new Request('https://origin.local/api/v1/images', {
+        method: 'POST',
+        headers: {
+          'X-ClipCLI-Origin-Secret': TEST_SECRET,
+          'Content-Type': 'image/png',
+        },
+        body: createTestPng(),
+      }),
+    );
+    const uploaded = (await upRes.json()) as UploadResponse;
+
+    // Concurrent GETs and DELETE must never throw 500
+    const results = await Promise.all([
+      app.fetch(
+        new Request(`https://origin.local/i/${uploaded.id}`, {
+          headers: { 'X-ClipCLI-Origin-Secret': TEST_SECRET },
+        }),
+      ),
+      app.fetch(
+        new Request(`https://origin.local/api/v1/images/${uploaded.id}`, {
+          method: 'DELETE',
+          headers: {
+            'X-ClipCLI-Origin-Secret': TEST_SECRET,
+            'X-Delete-Token': uploaded.deleteToken,
+          },
+        }),
+      ),
+      app.fetch(
+        new Request(`https://origin.local/i/${uploaded.id}`, {
+          headers: { 'X-ClipCLI-Origin-Secret': TEST_SECRET },
+        }),
+      ),
+    ]);
+
+    for (const r of results) {
+      expect([200, 404]).toContain(r.status);
+    }
+
+    // Oversized abuse payload rejected with 413
+    const hugeAbuse = await app.fetch(
+      new Request('https://origin.local/api/v1/abuse', {
+        method: 'POST',
+        headers: {
+          'X-ClipCLI-Origin-Secret': TEST_SECRET,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          imageUrlOrId: uploaded.id,
+          reason: 'spam_abuse',
+          details: 'x'.repeat(10_000),
+        }),
+      }),
+    );
+    expect(hugeAbuse.status).toBe(413);
+  });
+});
