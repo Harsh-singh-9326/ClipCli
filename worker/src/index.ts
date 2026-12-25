@@ -36,9 +36,9 @@ import {
   storeImage,
 } from './storage';
 
-const fallbackUploadLimiter = new InMemoryRateLimiter(15, 60);
-const fallbackUploadBurstLimiter = new InMemoryRateLimiter(5, 10);
-const fallbackDownloadLimiter = new InMemoryRateLimiter(120, 60);
+const fallbackUploadLimiter = new InMemoryRateLimiter(50, 60);
+const fallbackUploadBurstLimiter = new InMemoryRateLimiter(10, 10);
+const fallbackDownloadLimiter = new InMemoryRateLimiter(240, 60);
 const fallbackDeleteLimiter = new InMemoryRateLimiter(30, 60);
 const fallbackAbuseLimiter = new InMemoryRateLimiter(5, 60);
 

@@ -1,3 +1,8 @@
+User-agent: Twitterbot
+Allow: /
+Disallow: /i/
+Disallow: /api/
+
 User-agent: *
 Allow: /
 Disallow: /i/

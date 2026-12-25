@@ -10,3 +10,4 @@ test-results/
 .ai-images/
 .DS_Store
 *.log
+ads/build/audio/

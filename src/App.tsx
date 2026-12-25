@@ -308,7 +308,7 @@ export function App() {
 
                   {state.history.length > 1 ? (
                     <div
-                      className="flex items-center gap-1 border-l border-[var(--rule)] pl-3"
+                      className="flex max-w-[260px] items-center gap-1 overflow-x-auto border-l border-[var(--rule)] pl-3 sm:max-w-[360px]"
                       aria-label="Recent session uploads"
                     >
                       {state.history.map((item, idx) => {

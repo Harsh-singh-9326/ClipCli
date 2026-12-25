@@ -207,9 +207,9 @@ export interface OriginAppDeps {
 export function createOriginApp(config: ServerConfig, deps: OriginAppDeps) {
   const { pool, store } = deps;
 
-  const uploadBurstLimiter = new InMemoryRateLimiter(5, 10);
-  const uploadLimiter = new InMemoryRateLimiter(15, 60);
-  const downloadLimiter = new InMemoryRateLimiter(120, 60);
+  const uploadBurstLimiter = new InMemoryRateLimiter(10, 10);
+  const uploadLimiter = new InMemoryRateLimiter(50, 60);
+  const downloadLimiter = new InMemoryRateLimiter(240, 60);
   const deleteLimiter = new InMemoryRateLimiter(30, 60);
   const abuseLimiter = new InMemoryRateLimiter(5, 60);
 

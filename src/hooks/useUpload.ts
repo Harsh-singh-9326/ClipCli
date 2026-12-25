@@ -38,7 +38,7 @@ export interface UploadState {
   announcement: string;
 }
 
-const MAX_SESSION_HISTORY = 5;
+const MAX_SESSION_HISTORY = 20;
 
 const INITIAL_STATE: UploadState = {
   status: 'idle',

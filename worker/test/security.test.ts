@@ -126,8 +126,8 @@ describe('ClipCLI Worker security and abuse controls', () => {
     const env = makeEnv(bucket);
     const png = createTestPng();
 
-    // 5 uploads in burst window succeed, 6th must be 429
-    for (let i = 0; i < 5; i += 1) {
+    // 10 uploads in burst window succeed, 11th must be 429
+    for (let i = 0; i < 10; i += 1) {
       const res = await app.fetch(
         new Request('https://clipcli.dev/api/v1/images', {
           method: 'POST',

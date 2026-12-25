@@ -182,8 +182,8 @@ describe('ClipCLI Origin Server (PostgreSQL + SSD) security, expiration & recove
     });
     const png = createTestPng();
 
-    // Attacker sends rotating X-Forwarded-For values while CF-Connecting-IP is absent -> falls back to single key and trips 5/10s burst limit
-    for (let i = 0; i < 5; i += 1) {
+    // Attacker sends rotating X-Forwarded-For values while CF-Connecting-IP is absent -> falls back to single key and trips 10/10s burst limit
+    for (let i = 0; i < 10; i += 1) {
       const res = await app.fetch(
         new Request('https://origin.local/api/v1/images', {
           method: 'POST',
