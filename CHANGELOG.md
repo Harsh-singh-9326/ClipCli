@@ -2,6 +2,32 @@
 
 All notable changes to **ClipCLI** are documented in this file.
 
+## [2.0.0] — 2026-12-26
+
+### Added — Local Image Editor, One-Time Access, Custom Expiration, Caching & SEO/AEO/GEO v2
+- **100% Local Browser Image Editor (`src/lib/image-editor.ts`, `src/components/ImageEditor.tsx`):**
+  - Pasted, dropped, or selected screenshots now stage locally before any bytes leave the browser.
+  - Built-in HTML5 Canvas tools: solid redaction, deterministic RGBA mosaic pixelation, separable 2-pass RGBA box blur (Safari/WebKit-safe), interactive crop with rule-of-thirds overlay, freehand draw, directional arrows, and translucent highlighter.
+  - Lightweight operation-stack history with `Undo` (`Ctrl+Z`/`⌘+Z`), `Redo` (`Ctrl+Y`/`⌘+Shift+Z`), `Reset`, desktop & touch pointer support, and 1-keystroke `Quick upload` (`Ctrl+Enter`/`⌘+Enter`). Lazy-loaded chunk adds only `6.83 KB` gzip.
+- **One-Time Access — Default Mode (`server/src/db.ts`, `server/src/index.ts`, `worker/src/storage.ts`, `worker/src/index.ts`):**
+  - New uploads default to `oneTime: true` (`X-One-Time: true`).
+  - Production PostgreSQL backend uses atomic `DELETE FROM images WHERE id = $1 AND one_time = TRUE AND expires_at > NOW() RETURNING ...` so strictly one concurrent `GET /i/:id` request succeeds while others receive `404`/`410`, immediately unlinking the SSD backing file.
+  - `HEAD /i/:id`, failed storage reads, and pre-aborted downloads never consume one-time links. Unused links expire automatically after 5 hours.
+  - Client-side prompt builder (`shared/prompt.ts`) explicitly instructs AI agents to download one-time URLs strictly once into `.ai-images/` before inspecting; UI warns about chat app link previews consuming one-time links.
+- **Custom Expiration Mode (`shared/constants.ts`, `src/components/ImageEditor.tsx`):**
+  - Users can disable one-time access and choose a `1h`, `2h`, `3h`, `4h`, or `5h` (default) multi-use link via `X-One-Time: false` and `X-TTL-Hours: 1..5`. Invalid values are rejected with `400 INVALID_REQUEST`.
+- **Browser & CDN Caching Strategy (`public/_headers`, `public/sw.js`, `src/main.tsx`, `functions/_proxy.ts`):**
+  - Immutable 1-year caching for Vite content-hashed `/assets/*`; SWR edge caching for static guides, icons, `robots.txt`, `sitemap.xml`, and `llms.txt`; `max-age=0, must-revalidate` for `/sw.js`.
+  - Versioned Service Worker (`clipcli-static-v2`) caches static assets only and strictly bypasses `/api/*`, `/i/*`, non-GET, and authenticated requests.
+  - Hardened `Cache-Control: private, no-store, no-cache, must-revalidate, max-age=0`, `CDN-Cache-Control: no-store`, `Pragma: no-cache`, and `Expires: 0` across every `/i/*` and `/api/*` response.
+- **Comprehensive SEO, AEO & GEO v2 (`index.html`, `scripts/build-seo-pages.mjs`, `scripts/verify-seo.mjs`, `scripts/ping-indexnow.mjs`):**
+  - Added pre-rendered semantic HTML shell inside `index.html` `#root` for non-JS crawlers (Googlebot, Bingbot, OAI-SearchBot, PerplexityBot, Claude-SearchBot).
+  - Added two high-value guide pages (`/one-time-image-links` and `/terminal-ai-visual-context` with a side-by-side workflow comparison table) and updated all 11 static guides, `sitemap.xml`, `robots.txt`, `llms.txt`, and JSON-LD `@graph` to v2.0.0.
+  - Added IndexNow verification key file and automated `scripts/verify-seo.mjs` + `scripts/ping-indexnow.mjs`.
+
+### Fixed
+- Fixed Hono route ordering where `app.get('/i/:id', ...)` previously intercepted `HEAD /i/:id` requests; `handleDirectImage` now inspects `c.req.method === 'HEAD'` directly and registers `HEAD` ahead of `GET`.
+
 ## [1.2.0] — 2026-12-25
 
 ### Changed — Complete Creative UI/UX Redesign (Swiss Architectural Workbench)

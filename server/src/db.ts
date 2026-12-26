@@ -11,6 +11,8 @@ export interface DbImageRow {
   sha256: string;
   delete_token_hash: string;
   metadata_stripped: boolean;
+  one_time: boolean;
+  ttl_hours: number;
   created_at: Date;
   expires_at: Date;
 }
@@ -25,6 +27,8 @@ export interface InsertImageParams {
   sha256: string;
   deleteTokenHash: string;
   metadataStripped: boolean;
+  oneTime: boolean;
+  ttlHours: number;
   createdAt: Date;
   expiresAt: Date;
 }
@@ -50,9 +54,14 @@ export async function initDatabaseSchema(pool: Pool): Promise<void> {
       sha256 CHAR(64) NOT NULL,
       delete_token_hash CHAR(64) NOT NULL,
       metadata_stripped BOOLEAN NOT NULL DEFAULT FALSE,
+      one_time BOOLEAN NOT NULL DEFAULT TRUE,
+      ttl_hours SMALLINT NOT NULL DEFAULT 5,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       expires_at TIMESTAMPTZ NOT NULL
     );
+
+    ALTER TABLE images ADD COLUMN IF NOT EXISTS one_time BOOLEAN NOT NULL DEFAULT TRUE;
+    ALTER TABLE images ADD COLUMN IF NOT EXISTS ttl_hours SMALLINT NOT NULL DEFAULT 5;
 
     CREATE INDEX IF NOT EXISTS idx_images_expires_at ON images (expires_at);
 
@@ -85,8 +94,8 @@ export async function insertImageRecord(pool: Pool, params: InsertImageParams): 
     `
       INSERT INTO images (
         id, filename, mime_type, size_bytes, width, height,
-        sha256, delete_token_hash, metadata_stripped, created_at, expires_at
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+        sha256, delete_token_hash, metadata_stripped, one_time, ttl_hours, created_at, expires_at
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
     `,
     [
       params.id,
@@ -98,6 +107,8 @@ export async function insertImageRecord(pool: Pool, params: InsertImageParams): 
       params.sha256,
       params.deleteTokenHash,
       params.metadataStripped,
+      params.oneTime,
+      params.ttlHours,
       params.createdAt,
       params.expiresAt,
     ],
@@ -106,9 +117,26 @@ export async function insertImageRecord(pool: Pool, params: InsertImageParams): 
 
 export async function getImageRecord(pool: Pool, id: string): Promise<DbImageRow | null> {
   const result = await pool.query<DbImageRow>(
-    `SELECT id, filename, mime_type, size_bytes, width, height, sha256, delete_token_hash, metadata_stripped, created_at, expires_at
+    `SELECT id, filename, mime_type, size_bytes, width, height, sha256, delete_token_hash, metadata_stripped, one_time, ttl_hours, created_at, expires_at
      FROM images
      WHERE id = $1`,
+    [id],
+  );
+  return result.rows[0] ?? null;
+}
+
+/**
+ * Atomically claims and deletes a one-time image record in PostgreSQL.
+ * Row-level locking on DELETE ... RETURNING guarantees strictly one concurrent GET succeeds.
+ */
+export async function consumeOneTimeImageRecord(
+  pool: Pool,
+  id: string,
+): Promise<DbImageRow | null> {
+  const result = await pool.query<DbImageRow>(
+    `DELETE FROM images
+     WHERE id = $1 AND one_time = TRUE AND expires_at > NOW()
+     RETURNING id, filename, mime_type, size_bytes, width, height, sha256, delete_token_hash, metadata_stripped, one_time, ttl_hours, created_at, expires_at`,
     [id],
   );
   return result.rows[0] ?? null;

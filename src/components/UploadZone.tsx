@@ -284,7 +284,7 @@ export function UploadZone({
 
             <h2 className="text-lg font-semibold tracking-[-0.02em] text-[var(--ink-primary)] sm:text-xl">
               {isDragging
-                ? 'Release to upload screenshot'
+                ? 'Release to preview screenshot'
                 : isTouch
                   ? 'Tap to select a screenshot'
                   : 'Paste anywhere or drop an image'}
@@ -292,8 +292,8 @@ export function UploadZone({
 
             <p className="mt-1.5 text-sm text-[var(--ink-secondary)]">
               {isTouch
-                ? 'Uploads automatically and generates your AI prompt.'
-                : 'Uploads start immediately. No confirmation step.'}
+                ? 'Redact or crop locally in your browser before uploading.'
+                : 'Preview, redact locally, or quick-upload with one click.'}
             </p>
 
             <div

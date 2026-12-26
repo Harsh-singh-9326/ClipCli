@@ -102,8 +102,8 @@ export function UploadedCard({
         </div>
 
         {/* Architectural specimen ledger (hairline top rule, zero card border) */}
-        <dl className="grid grid-cols-2 gap-x-4 gap-y-2 border-t border-[var(--rule)] bg-[var(--bg-surface)] px-4 py-3 font-mono text-[11px] sm:grid-cols-3 sm:px-6">
-          <div className="col-span-2 min-w-0 sm:col-span-3">
+        <dl className="grid grid-cols-2 gap-x-4 gap-y-2 border-t border-[var(--rule)] bg-[var(--bg-surface)] px-4 py-3 font-mono text-[11px] sm:grid-cols-2 sm:px-6">
+          <div className="col-span-2 min-w-0">
             <dt className="sr-only">Filename</dt>
             <dd
               className="truncate text-xs font-semibold text-[var(--ink-primary)]"
@@ -126,6 +126,16 @@ export function UploadedCard({
             </dt>
             <dd className="text-[var(--ink-secondary)]">
               {formatBytes(upload.size)} · {upload.mimeType.replace('image/', '').toUpperCase()}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-[10px] uppercase tracking-[0.06em] text-[var(--ink-muted)]">
+              Access Policy
+            </dt>
+            <dd className="text-[var(--ink-secondary)]">
+              {upload.oneTime
+                ? `One-time · ${upload.ttlHours}h max`
+                : `Timed link · ${upload.ttlHours}h`}
             </dd>
           </div>
           <div>

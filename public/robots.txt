@@ -8,6 +8,11 @@ Allow: /
 Disallow: /i/
 Disallow: /api/
 
+User-agent: Applebot
+Allow: /
+Disallow: /i/
+Disallow: /api/
+
 User-agent: Twitterbot
 Allow: /
 Disallow: /i/
@@ -18,7 +23,17 @@ Allow: /
 Disallow: /i/
 Disallow: /api/
 
+User-agent: ChatGPT-User
+Allow: /
+Disallow: /i/
+Disallow: /api/
+
 User-agent: PerplexityBot
+Allow: /
+Disallow: /i/
+Disallow: /api/
+
+User-agent: Claude-SearchBot
 Allow: /
 Disallow: /i/
 Disallow: /api/

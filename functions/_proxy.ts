@@ -77,8 +77,11 @@ export async function proxyToOrigin(
 
     const responseHeaders = new Headers(upstream.headers);
     responseHeaders.delete('set-cookie');
-    // Ensure Cloudflare edge never caches temporary image bytes or API responses
+    // Ensure Cloudflare edge and browser caches NEVER store temporary/one-time image bytes or API responses
     responseHeaders.set('Cache-Control', 'private, no-store, no-cache, must-revalidate, max-age=0');
+    responseHeaders.set('CDN-Cache-Control', 'no-store');
+    responseHeaders.set('Pragma', 'no-cache');
+    responseHeaders.set('Expires', '0');
 
     return new Response(upstream.body, {
       status: upstream.status,

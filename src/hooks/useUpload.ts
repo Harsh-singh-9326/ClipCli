@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { UploadResponse } from '../../shared/types';
+import {
+  DEFAULT_ONE_TIME,
+  DEFAULT_TTL_HOURS,
+  type TtlHours,
+} from '../../shared/constants';
+import type { UploadAccessOptions, UploadResponse } from '../../shared/types';
 import { ApiClientError, deleteUploadedImage, uploadImageFile } from '../lib/api';
 import { validateImageFileClient } from '../lib/validation';
 
@@ -7,6 +12,7 @@ export type UploadStatus =
   | 'idle'
   | 'detected'
   | 'validating'
+  | 'staging'
   | 'uploading'
   | 'success'
   | 'error'
@@ -31,6 +37,10 @@ export interface UploadState {
   progress: number;
   source?: 'paste' | 'drop' | 'file';
   pendingFile: { name: string; size: number } | null;
+  stagedFile: File | null;
+  stagedPreviewUrl: string | null;
+  oneTime: boolean;
+  ttlHours: TtlHours;
   previewUrl: string | null;
   upload: UploadResponse | null;
   history: SessionUpload[];
@@ -44,6 +54,10 @@ const INITIAL_STATE: UploadState = {
   status: 'idle',
   progress: 0,
   pendingFile: null,
+  stagedFile: null,
+  stagedPreviewUrl: null,
+  oneTime: DEFAULT_ONE_TIME,
+  ttlHours: DEFAULT_TTL_HOURS,
   previewUrl: null,
   upload: null,
   history: [],
@@ -55,6 +69,10 @@ export function useUpload() {
   const [state, setState] = useState<UploadState>(INITIAL_STATE);
   const lastFileRef = useRef<File | null>(null);
   const lastSourceRef = useRef<'paste' | 'drop' | 'file'>('file');
+  const lastAccessRef = useRef<UploadAccessOptions>({
+    oneTime: DEFAULT_ONE_TIME,
+    ttlHours: DEFAULT_TTL_HOURS,
+  });
   const abortControllerRef = useRef<AbortController | null>(null);
   const ownedUrlsRef = useRef<Set<string>>(new Set());
 
@@ -80,7 +98,19 @@ export function useUpload() {
     };
   }, []);
 
-  const startUpload = useCallback(
+  const setOneTime = useCallback((oneTime: boolean) => {
+    setState((prev) => ({ ...prev, oneTime }));
+  }, []);
+
+  const setTtlHours = useCallback((ttlHours: TtlHours) => {
+    setState((prev) => ({ ...prev, ttlHours }));
+  }, []);
+
+  /**
+   * Validates an image locally and enters the local preview/editor staging state.
+   * Zero bytes are uploaded until the user clicks Quick Upload or Upload Edited Image.
+   */
+  const stageFile = useCallback(
     async (file: File, source: 'paste' | 'drop' | 'file') => {
       abortControllerRef.current?.abort();
       const controller = new AbortController();
@@ -100,9 +130,68 @@ export function useUpload() {
         error: null,
         announcement:
           source === 'paste'
-            ? 'Clipboard image detected. Validating image.'
-            : 'Validating selected image.',
+            ? 'Clipboard image detected. Validating locally.'
+            : 'Validating selected image locally.',
       }));
+
+      const validation = await validateImageFileClient(file);
+      if (controller.signal.aborted) return;
+
+      if (!validation.valid) {
+        setState((prev) => ({
+          ...prev,
+          status: 'error',
+          pendingFile: null,
+          progress: 0,
+          error: {
+            code: validation.errorCode ?? 'INVALID_FILE_TYPE',
+            message: validation.message ?? 'Invalid image file.',
+            canRetry: false,
+          },
+          announcement: validation.message ?? 'Invalid image file.',
+        }));
+        return;
+      }
+
+      const nextStagedUrl = URL.createObjectURL(file);
+      trackUrl(nextStagedUrl);
+
+      setState((prev) => {
+        if (prev.stagedPreviewUrl && prev.stagedPreviewUrl !== prev.previewUrl) {
+          revokeUrl(prev.stagedPreviewUrl);
+        }
+        return {
+          ...prev,
+          status: 'staging',
+          source,
+          pendingFile: pendingMeta,
+          stagedFile: file,
+          stagedPreviewUrl: nextStagedUrl,
+          progress: 0,
+          error: null,
+          announcement:
+            'Image ready locally. Edit or redact in your browser, choose one-time or timed expiry, then upload.',
+        };
+      });
+    },
+    [revokeUrl, trackUrl],
+  );
+
+  const performUpload = useCallback(
+    async (
+      file: File,
+      source: 'paste' | 'drop' | 'file',
+      access: Required<UploadAccessOptions>,
+    ) => {
+      abortControllerRef.current?.abort();
+      const controller = new AbortController();
+      abortControllerRef.current = controller;
+
+      lastFileRef.current = file;
+      lastSourceRef.current = source;
+      lastAccessRef.current = access;
+
+      const pendingMeta = { name: file.name || 'clipboard-image.png', size: file.size };
 
       const validation = await validateImageFileClient(file);
       if (controller.signal.aborted) return;
@@ -126,20 +215,29 @@ export function useUpload() {
       const nextPreviewUrl = URL.createObjectURL(file);
       trackUrl(nextPreviewUrl);
 
-      setState((prev) => ({
-        ...prev,
-        status: 'uploading',
-        source,
-        pendingFile: pendingMeta,
-        progress: 8,
-        previewUrl: nextPreviewUrl,
-        error: null,
-        announcement: 'Uploading image to ClipCLI.',
-      }));
+      setState((prev) => {
+        if (prev.stagedPreviewUrl && prev.stagedPreviewUrl !== prev.previewUrl) {
+          revokeUrl(prev.stagedPreviewUrl);
+        }
+        return {
+          ...prev,
+          status: 'uploading',
+          source,
+          pendingFile: pendingMeta,
+          stagedFile: null,
+          stagedPreviewUrl: null,
+          progress: 8,
+          previewUrl: nextPreviewUrl,
+          error: null,
+          announcement: 'Uploading image to ClipCLI.',
+        };
+      });
 
       try {
         const result = await uploadImageFile(file, {
           signal: controller.signal,
+          oneTime: access.oneTime,
+          ttlHours: access.ttlHours,
           onProgress: (percent) => {
             setState((prev) =>
               prev.status === 'uploading' ? { ...prev, progress: percent } : prev,
@@ -167,12 +265,16 @@ export function useUpload() {
             status: 'success',
             source,
             pendingFile: null,
+            stagedFile: null,
+            stagedPreviewUrl: null,
             progress: 100,
             previewUrl: nextPreviewUrl,
             upload: result,
             history: nextHistory,
             error: null,
-            announcement: 'Image uploaded. Direct link and AI prompt are ready to copy.',
+            announcement: result.oneTime
+              ? 'One-time image uploaded. Direct link and AI prompt are ready to copy.'
+              : 'Image uploaded. Direct link and AI prompt are ready to copy.',
           };
         });
       } catch (err) {
@@ -212,6 +314,49 @@ export function useUpload() {
     [revokeUrl, trackUrl],
   );
 
+  const commitUpload = useCallback(
+    async (finalFile?: File) => {
+      const target = finalFile ?? state.stagedFile ?? lastFileRef.current;
+      if (!target) return;
+      await performUpload(target, state.source ?? lastSourceRef.current, {
+        oneTime: state.oneTime,
+        ttlHours: state.ttlHours,
+      });
+    },
+    [performUpload, state.oneTime, state.source, state.stagedFile, state.ttlHours],
+  );
+
+  const startUpload = useCallback(
+    async (
+      file: File,
+      source: 'paste' | 'drop' | 'file',
+      accessOverride?: UploadAccessOptions,
+    ) => {
+      await performUpload(file, source, {
+        oneTime: accessOverride?.oneTime ?? state.oneTime,
+        ttlHours: accessOverride?.ttlHours ?? state.ttlHours,
+      });
+    },
+    [performUpload, state.oneTime, state.ttlHours],
+  );
+
+  const cancelStaging = useCallback(() => {
+    setState((prev) => {
+      if (prev.stagedPreviewUrl && prev.stagedPreviewUrl !== prev.previewUrl) {
+        revokeUrl(prev.stagedPreviewUrl);
+      }
+      return {
+        ...prev,
+        status: prev.upload ? 'success' : 'idle',
+        pendingFile: null,
+        stagedFile: null,
+        stagedPreviewUrl: null,
+        error: null,
+        announcement: 'Cancelled local image staging.',
+      };
+    });
+  }, [revokeUrl]);
+
   const selectHistoryItem = useCallback((id: string) => {
     setState((prev) => {
       const found = prev.history.find((item) => item.upload.id === id);
@@ -230,9 +375,12 @@ export function useUpload() {
 
   const retryUpload = useCallback(() => {
     if (lastFileRef.current) {
-      void startUpload(lastFileRef.current, lastSourceRef.current);
+      void performUpload(lastFileRef.current, lastSourceRef.current, {
+        oneTime: lastAccessRef.current.oneTime ?? state.oneTime,
+        ttlHours: lastAccessRef.current.ttlHours ?? state.ttlHours,
+      });
     }
-  }, [startUpload]);
+  }, [performUpload, state.oneTime, state.ttlHours]);
 
   const cancelUpload = useCallback(() => {
     abortControllerRef.current?.abort();
@@ -299,7 +447,7 @@ export function useUpload() {
             upload: null,
             history: remaining,
             error: null,
-            announcement: 'Image was already deleted or expired.',
+            announcement: 'Image was already deleted, consumed, or expired.',
           };
         });
         return true;
@@ -341,26 +489,40 @@ export function useUpload() {
   const openNewUpload = useCallback(() => {
     abortControllerRef.current?.abort();
     abortControllerRef.current = null;
-    setState((prev) => ({
-      ...prev,
-      status: 'idle',
-      progress: 0,
-      pendingFile: null,
-      upload: null,
-      previewUrl: null,
-      error: null,
-    }));
-  }, []);
+    setState((prev) => {
+      if (prev.stagedPreviewUrl && prev.stagedPreviewUrl !== prev.previewUrl) {
+        revokeUrl(prev.stagedPreviewUrl);
+      }
+      return {
+        ...prev,
+        status: 'idle',
+        progress: 0,
+        pendingFile: null,
+        stagedFile: null,
+        stagedPreviewUrl: null,
+        upload: null,
+        previewUrl: null,
+        error: null,
+      };
+    });
+  }, [revokeUrl]);
 
   const reset = useCallback(() => {
     abortControllerRef.current?.abort();
     abortControllerRef.current = null;
     lastFileRef.current = null;
-    setState((prev) => ({
-      ...INITIAL_STATE,
-      history: prev.history,
-    }));
-  }, []);
+    setState((prev) => {
+      if (prev.stagedPreviewUrl && prev.stagedPreviewUrl !== prev.previewUrl) {
+        revokeUrl(prev.stagedPreviewUrl);
+      }
+      return {
+        ...INITIAL_STATE,
+        oneTime: prev.oneTime,
+        ttlHours: prev.ttlHours,
+        history: prev.history,
+      };
+    });
+  }, [revokeUrl]);
 
   const setValidationError = useCallback((message: string, code = 'INVALID_FILE_TYPE') => {
     setState((prev) => ({
@@ -374,7 +536,12 @@ export function useUpload() {
 
   return {
     state,
+    stageFile,
+    commitUpload,
+    cancelStaging,
     startUpload,
+    setOneTime,
+    setTtlHours,
     selectHistoryItem,
     retryUpload,
     cancelUpload,

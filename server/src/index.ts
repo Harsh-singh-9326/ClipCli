@@ -7,6 +7,7 @@ import {
   DEFAULT_MAX_FILE_BYTES,
   DEFAULT_TTL_SECONDS,
   IMAGE_ID_REGEX,
+  parseUploadAccessOptions,
 } from '../../shared/constants';
 import type {
   AbuseReportRequest,
@@ -34,6 +35,7 @@ import {
   sha256Hex,
 } from '../../worker/src/security';
 import {
+  consumeOneTimeImageRecord,
   createDbPool,
   deleteExpiredRecords,
   deleteImageRecord,
@@ -284,7 +286,7 @@ export function createOriginApp(config: ServerConfig, deps: OriginAppDeps) {
         resHeaders['Access-Control-Allow-Origin'] = corsOrigin;
         resHeaders['Access-Control-Allow-Methods'] = 'GET, POST, DELETE, OPTIONS';
         resHeaders['Access-Control-Allow-Headers'] =
-          'Content-Type, X-Filename, X-Delete-Token, Authorization';
+          'Content-Type, X-Filename, X-Delete-Token, X-One-Time, X-TTL-Hours, Authorization';
         resHeaders['Access-Control-Max-Age'] = '600';
       }
       return new Response(null, { status: 204, headers: resHeaders });
@@ -410,6 +412,8 @@ export function createOriginApp(config: ServerConfig, deps: OriginAppDeps) {
 
       let rawBytes: Uint8Array;
       let rawFilename: string | null = null;
+      let rawOneTime: string | null = c.req.header('X-One-Time') ?? null;
+      let rawTtlHours: string | null = c.req.header('X-TTL-Hours') ?? null;
 
       try {
         if (isMultipart) {
@@ -431,6 +435,14 @@ export function createOriginApp(config: ServerConfig, deps: OriginAppDeps) {
               `Image exceeds the ${Math.round((config.maxFileBytes / (1024 * 1024)) * 10) / 10} MB size limit.`,
             );
           }
+          const formOneTime = formData.get('oneTime');
+          if (typeof formOneTime === 'string' && !rawOneTime) {
+            rawOneTime = formOneTime;
+          }
+          const formTtl = formData.get('ttlHours');
+          if (typeof formTtl === 'string' && !rawTtlHours) {
+            rawTtlHours = formTtl;
+          }
           rawFilename = fileEntry.name || null;
           rawBytes = new Uint8Array(await fileEntry.arrayBuffer());
         } else {
@@ -445,6 +457,11 @@ export function createOriginApp(config: ServerConfig, deps: OriginAppDeps) {
           return jsonError(c, err.status, err.code, err.message);
         }
         return jsonError(c, 400, 'INVALID_REQUEST', 'Could not read the uploaded image payload.');
+      }
+
+      const accessOptions = parseUploadAccessOptions(rawOneTime, rawTtlHours);
+      if (!accessOptions.ok) {
+        return jsonError(c, 400, 'INVALID_REQUEST', accessOptions.message);
       }
 
       if (hasDisallowedExtension(rawFilename)) {
@@ -472,7 +489,8 @@ export function createOriginApp(config: ServerConfig, deps: OriginAppDeps) {
       const sha256 = await sha256Hex(validated.bytes);
       const filename = sanitizeDisplayFilename(rawFilename, validated.mimeType);
       const createdAt = new Date();
-      const expiresAt = new Date(createdAt.getTime() + config.ttlSeconds * 1000);
+      const effectiveTtlSeconds = Math.min(accessOptions.ttlHours * 3600, config.ttlSeconds);
+      const expiresAt = new Date(createdAt.getTime() + effectiveTtlSeconds * 1000);
 
       try {
         await store.writeImage(id, validated.bytes);
@@ -486,6 +504,8 @@ export function createOriginApp(config: ServerConfig, deps: OriginAppDeps) {
           sha256,
           deleteTokenHash,
           metadataStripped: validated.metadataStripped,
+          oneTime: accessOptions.oneTime,
+          ttlHours: accessOptions.ttlHours,
           createdAt,
           expiresAt,
         });
@@ -511,6 +531,8 @@ export function createOriginApp(config: ServerConfig, deps: OriginAppDeps) {
         expiresAt: expiresAt.toISOString(),
         deleteToken,
         metadataStripped: validated.metadataStripped,
+        oneTime: accessOptions.oneTime,
+        ttlHours: accessOptions.ttlHours,
       };
 
       void incrementDailyCounter(pool, 'uploads_count').catch(() => {});
@@ -659,7 +681,8 @@ export function createOriginApp(config: ServerConfig, deps: OriginAppDeps) {
   });
 
   // Direct image retrieval (GET & HEAD)
-  const handleDirectImage = async (c: Context, isHead: boolean) => {
+  const handleDirectImage = async (c: Context) => {
+    const isHead = c.req.method.toUpperCase() === 'HEAD';
     const securityHeaders = buildSecurityHeaders('image', true);
     const clientIp = getTrustedClientIp(c.req.raw, config.environment);
     const rate = await downloadLimiter.limit({ key: `download:${clientIp}` });
@@ -717,6 +740,7 @@ export function createOriginApp(config: ServerConfig, deps: OriginAppDeps) {
       if (!exists) {
         return new Response(null, { status: 404, headers: securityHeaders });
       }
+      // HEAD never consumes one-time links
       return new Response(null, {
         status: 200,
         headers: {
@@ -725,13 +749,27 @@ export function createOriginApp(config: ServerConfig, deps: OriginAppDeps) {
           'Content-Length': String(row.size_bytes),
           'Content-Disposition': `inline; filename="${safeHeaderFilename}"`,
           'X-Image-Expires-At': row.expires_at.toISOString(),
+          'X-Image-One-Time': row.one_time ? 'true' : 'false',
           'X-Image-Width': String(row.width),
           'X-Image-Height': String(row.height),
         },
       });
     }
 
-    const bytes = await store.readImage(id);
+    // Read image bytes BEFORE claiming a one-time link so a missing/corrupted disk read never consumes it
+    let bytes: Buffer | null;
+    try {
+      bytes = await store.readImage(id);
+    } catch {
+      return new Response('Image storage temporarily unavailable', {
+        status: 503,
+        headers: {
+          ...securityHeaders,
+          'Content-Type': 'text/plain; charset=utf-8',
+        },
+      });
+    }
+
     if (!bytes) {
       return new Response('Image not found', {
         status: 404,
@@ -740,6 +778,28 @@ export function createOriginApp(config: ServerConfig, deps: OriginAppDeps) {
           'Content-Type': 'text/plain; charset=utf-8',
         },
       });
+    }
+
+    // If the client already aborted before retrieval completed, do not consume the one-time link
+    if (c.req.raw.signal?.aborted) {
+      return new Response(null, { status: 499, headers: securityHeaders });
+    }
+
+    if (row.one_time) {
+      // Atomic PostgreSQL DELETE ... RETURNING guarantees strictly one concurrent GET wins
+      const claimed = await consumeOneTimeImageRecord(pool, id);
+      if (!claimed) {
+        return new Response('This one-time image link has already been accessed or has expired.', {
+          status: 410,
+          headers: {
+            ...securityHeaders,
+            'Content-Type': 'text/plain; charset=utf-8',
+          },
+        });
+      }
+
+      // Immediately delete backing file on SSD after winning the atomic DB claim
+      await store.deleteImage(id).catch(() => {});
     }
 
     void incrementDailyCounter(pool, 'downloads_count').catch(() => {});
@@ -751,14 +811,16 @@ export function createOriginApp(config: ServerConfig, deps: OriginAppDeps) {
         'Content-Length': String(bytes.byteLength),
         'Content-Disposition': `inline; filename="${safeHeaderFilename}"`,
         'X-Image-Expires-At': row.expires_at.toISOString(),
+        'X-Image-One-Time': row.one_time ? 'true' : 'false',
+        ...(row.one_time ? { 'X-Image-Consumed': 'true' } : {}),
         'X-Image-Width': String(row.width),
         'X-Image-Height': String(row.height),
       },
     });
   };
 
-  app.get('/i/:id', (c) => handleDirectImage(c, false));
-  app.on('HEAD', '/i/:id', (c) => handleDirectImage(c, true));
+  app.on('HEAD', '/i/:id', (c) => handleDirectImage(c));
+  app.get('/i/:id', (c) => handleDirectImage(c));
 
   app.all('/i/*', () => {
     return new Response('Image not found', {

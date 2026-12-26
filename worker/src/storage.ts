@@ -1,4 +1,10 @@
-import { isSupportedMimeType, type SupportedMimeType } from '../../shared/constants';
+import {
+  DEFAULT_TTL_HOURS,
+  isAllowedTtlHours,
+  isSupportedMimeType,
+  type SupportedMimeType,
+  type TtlHours,
+} from '../../shared/constants';
 import type { RuntimeConfig } from './env';
 import { constantTimeEqual, sha256Hex } from './security';
 
@@ -15,6 +21,8 @@ export interface StoredImageMetadata {
   height: number;
   sha256: string;
   deleteTokenHash: string;
+  oneTime: boolean;
+  ttlHours: TtlHours;
 }
 
 export interface StorageStats {
@@ -34,6 +42,8 @@ export interface StoreImageInput {
   createdAt: Date;
   expiresAt: Date;
   deleteTokenHash: string;
+  oneTime: boolean;
+  ttlHours: TtlHours;
 }
 
 export function imageObjectKey(id: string): string {
@@ -63,6 +73,8 @@ export async function storeImage(
       height: String(input.height),
       sha256,
       deleteTokenHash: input.deleteTokenHash,
+      oneTime: input.oneTime ? 'true' : 'false',
+      ttlHours: String(input.ttlHours),
     },
   });
 
@@ -85,6 +97,9 @@ function parseMetadata(
     return null;
   }
 
+  const parsedTtl = Number.parseInt(meta.ttlHours ?? String(DEFAULT_TTL_HOURS), 10);
+  const ttlHours: TtlHours = isAllowedTtlHours(parsedTtl) ? parsedTtl : DEFAULT_TTL_HOURS;
+
   return {
     createdAt: meta.createdAt ?? obj.uploaded.toISOString(),
     expiresAt: meta.expiresAt ?? new Date(expiresAtMs).toISOString(),
@@ -95,6 +110,8 @@ function parseMetadata(
     height: Number.parseInt(meta.height ?? '0', 10) || 0,
     sha256: meta.sha256 ?? '',
     deleteTokenHash: meta.deleteTokenHash ?? '',
+    oneTime: meta.oneTime !== 'false',
+    ttlHours,
   };
 }
 

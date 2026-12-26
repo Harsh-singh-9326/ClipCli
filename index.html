@@ -7,14 +7,15 @@
       name="google-site-verification"
       content="0jrNEMBTr_QRcVkt_KD31XevSlpPlSrkOWGm0eAsbhA"
     />
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
     <title>ClipCLI — Share Screenshots with AI Coding Agents Over SSH</title>
     <meta
       name="description"
-      content="Paste a screenshot, generate a temporary image URL and AI-ready prompt, and share visual context with Codex, Claude Code or Gemini CLI. Free, no signup required."
+      content="Paste a screenshot, redact sensitive fields locally, generate a one-time curl-ready URL (or 1–5h timed link), and copy an AI-ready prompt for Claude Code, Codex CLI, or Gemini CLI. Free, no signup."
     />
     <meta
       name="keywords"
-      content="how to paste images into Claude Code, share screenshots with Codex CLI, send images to Gemini CLI, paste screenshots over SSH, clipboard to terminal image, curl-ready image upload, AI coding agent screenshot tool, temporary image hosting for developers"
+      content="share screenshots with Claude Code, paste images into Codex CLI, share images over SSH, screenshot sharing for terminal AI agents, temporary image hosting for developers, share screenshots with Gemini CLI, one-time image sharing links, screenshot sharing without signup, privacy-focused screenshot sharing, how to send images to AI coding agents"
     />
     <link rel="canonical" href="https://clipcli.pages.dev/" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
@@ -27,7 +28,7 @@
     <meta property="og:title" content="ClipCLI — Share Screenshots with AI Coding Agents Over SSH" />
     <meta
       property="og:description"
-      content="Paste a screenshot, generate a temporary curl-ready image URL and AI-ready prompt, and share visual context with Codex, Claude Code or Gemini CLI. Free, no signup required."
+      content="Paste a screenshot, redact locally in your browser, get a one-time curl-ready URL (or 1–5h custom expiry), and copy an AI-ready prompt for Claude Code, Codex CLI, or Gemini CLI. Free, no signup."
     />
     <meta property="og:url" content="https://clipcli.pages.dev/" />
     <meta property="og:image" content="https://clipcli.pages.dev/og-image.png" />
@@ -36,7 +37,7 @@
     <meta property="og:image:height" content="630" />
     <meta
       property="og:image:alt"
-      content="ClipCLI — Paste a screenshot with Ctrl+V, get a temporary direct URL, and copy an AI-ready prompt for your terminal coding agent."
+      content="ClipCLI — Paste a screenshot with Ctrl+V, redact locally, get a one-time direct URL, and copy an AI-ready prompt for your terminal coding agent."
     />
 
     <!-- Twitter / X Card -->
@@ -44,15 +45,15 @@
     <meta name="twitter:title" content="ClipCLI — Share Screenshots with AI Coding Agents Over SSH" />
     <meta
       name="twitter:description"
-      content="Paste a screenshot, generate a temporary image URL and AI-ready prompt, and share visual context with Codex, Claude Code or Gemini CLI. Free, no signup required."
+      content="Paste a screenshot, redact locally in your browser, get a one-time curl-ready URL (or 1–5h custom expiry), and copy an AI-ready prompt for Claude Code, Codex CLI, or Gemini CLI. Free, no signup."
     />
     <meta name="twitter:image" content="https://clipcli.pages.dev/og-image.png" />
     <meta
       name="twitter:image:alt"
-      content="ClipCLI — Paste a screenshot with Ctrl+V, get a temporary direct URL, and copy an AI-ready prompt for your terminal coding agent."
+      content="ClipCLI — Paste a screenshot with Ctrl+V, redact locally, get a one-time direct URL, and copy an AI-ready prompt for your terminal coding agent."
     />
 
-    <!-- Structured Data: WebSite, Organization, SoftwareApplication, WebApplication, FAQPage -->
+    <!-- Structured Data: Organization, WebSite, WebApplication/SoftwareApplication, FAQPage -->
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
@@ -63,6 +64,7 @@
             "name": "ClipCLI",
             "url": "https://clipcli.pages.dev/",
             "logo": "https://clipcli.pages.dev/favicon.svg",
+            "description": "Independent open-source developer utility for sharing screenshots and visual context with terminal-based AI coding agents over SSH.",
             "sameAs": [
               "https://github.com/Harsh-singh-9326/ClipCli"
             ]
@@ -82,22 +84,29 @@
             "@id": "https://clipcli.pages.dev/#app",
             "name": "ClipCLI",
             "url": "https://clipcli.pages.dev/",
+            "softwareVersion": "2.0.0",
             "applicationCategory": "DeveloperApplication",
             "operatingSystem": "Windows, macOS, Linux, Android, iOS",
             "isAccessibleForFree": true,
-            "description": "Universal clipboard-to-AI coding agent image bridge. Paste a screenshot, generate a temporary curl-ready image URL, and copy an AI-ready prompt for Codex CLI, Claude Code, and Gemini CLI over SSH.",
+            "codeRepository": "https://github.com/Harsh-singh-9326/ClipCli",
+            "description": "Privacy-focused clipboard-to-AI coding agent image bridge. Paste a screenshot, crop or redact locally in your browser, generate a one-time curl-ready image URL (or 1–5 hour custom expiry link), and copy an AI-ready prompt for Claude Code, Codex CLI, and Gemini CLI over SSH.",
+            "publisher": {
+              "@id": "https://clipcli.pages.dev/#organization"
+            },
             "offers": {
               "@type": "Offer",
               "price": "0",
               "priceCurrency": "USD"
             },
             "featureList": [
-              "Instant Ctrl+V and Cmd+V clipboard image upload",
-              "Temporary direct image URLs compatible with curl and wget",
-              "Client-side universal AI agent prompt generation",
-              "Automatic EXIF, XMP, and comment metadata stripping",
-              "Automatic 5-hour image expiration and 256-bit token deletion",
-              "Self-hostable open-source Node + PostgreSQL and Cloudflare Workers backends"
+              "100% local browser image editor with crop, solid redaction, pixelation, blur, freehand draw, arrows, highlight, undo, redo, and reset",
+              "Default one-time access links that permanently self-destruct after the first successful download (with 5-hour unused auto-expiration)",
+              "Custom expiration mode allowing multi-use links for 1, 2, 3, 4, or 5 hours",
+              "Instant Ctrl+V and Cmd+V clipboard paste, drag-and-drop, and mobile photo selection with zero signup",
+              "Direct curl and wget compatible HTTPS image URLs returning raw validated PNG, JPEG, or WebP bytes",
+              "Client-side universal AI agent prompt generation with untrusted-image safety boundaries",
+              "Lossless EXIF, XMP, and comment metadata stripping plus 256-bit manual deletion tokens",
+              "Open-source self-hostable Node + PostgreSQL and Cloudflare Workers + R2 backends"
             ]
           },
           {
@@ -109,7 +118,7 @@
                 "name": "What is ClipCLI?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "ClipCLI is a free, zero-signup web utility that bridges your local clipboard to terminal-based AI coding agents. Press Ctrl+V or Cmd+V to upload a screenshot, get a temporary curl-ready image URL, and copy a safe AI-ready prompt."
+                  "text": "ClipCLI is a free, zero-signup web utility that bridges your local clipboard to terminal-based AI coding agents. Press Ctrl+V or Cmd+V to stage a screenshot locally, optionally crop, blur, pixelate, redact, or annotate it in your browser, generate a one-time curl-ready image URL (or a 1–5 hour timed link), and copy an AI-ready prompt."
                 }
               },
               {
@@ -117,15 +126,23 @@
                 "name": "How can I share a screenshot with Claude Code, Codex CLI, or Gemini CLI over SSH?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "When connected to a remote server over SSH, your terminal agent cannot read your local clipboard. Paste your screenshot at clipcli.pages.dev, copy the generated prompt or direct URL, and paste it into your remote terminal session so the agent downloads and inspects it."
+                  "text": "When connected to a remote server over SSH, your terminal agent cannot read your local clipboard. Paste your screenshot at clipcli.pages.dev, redact any secrets locally, upload it to generate a one-time URL, and paste the generated prompt into your remote terminal session so the agent downloads the image once into .ai-images/ and inspects it."
                 }
               },
               {
                 "@type": "Question",
-                "name": "How long are images stored and does ClipCLI remove EXIF metadata?",
+                "name": "How do one-time image links and custom expiration work?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "ClipCLI automatically expires uploaded images after 5 hours and strips EXIF, XMP, and non-rendering metadata losslessly on upload. You can also delete any image immediately using its deletion button."
+                  "text": "By default, ClipCLI creates one-time access links that permanently delete both the stored image and database record immediately after the first successful GET download (HEAD requests and failed downloads do not consume the link; unused links expire after 5 hours). You can also switch to Custom Expiry mode before uploading to choose a 1, 2, 3, 4, or 5 hour timed link."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Does the local image editor upload unredacted screenshots?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "No. Cropping, solid redaction, pixelation, blur, arrows, highlighting, and drawing all run 100% locally in your browser using HTML5 Canvas. Only the final edited image is uploaded, and ClipCLI also strips EXIF, XMP, and comment metadata on upload."
                 }
               },
               {
@@ -133,7 +150,7 @@
                 "name": "Can ClipCLI be self-hosted?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "Yes. ClipCLI is open source on GitHub and includes both a Node + Hono + PostgreSQL + local disk backend and a Cloudflare Workers + R2 backend for internal team deployments."
+                  "text": "Yes. ClipCLI is open source on GitHub and includes both a Node + Hono + PostgreSQL + local SSD backend and a Cloudflare Workers + private R2 backend for internal team deployments."
                 }
               }
             ]
@@ -143,29 +160,37 @@
     </script>
   </head>
   <body>
-    <div id="root"></div>
-    <noscript>
-      <main style="max-width:780px;margin:40px auto;padding:0 20px;font-family:system-ui,sans-serif;line-height:1.6;">
-        <h1>ClipCLI — Share Screenshots with AI Coding Agents Over SSH</h1>
-        <p>
-          ClipCLI is a free, zero-signup clipboard-to-command-line image bridge. Paste a screenshot
-          (Ctrl+V or Cmd+V), generate a temporary curl-ready image URL (5-hour expiration, EXIF
-          stripped), and copy an AI-ready prompt for Codex CLI, Claude Code, or Gemini CLI.
+    <div id="root">
+      <!-- Pre-rendered semantic fallback for non-JS crawlers and fast initial paint; replaced cleanly by React on mount -->
+      <main style="max-width:920px;margin:0 auto;padding:32px 20px;font-family:Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;line-height:1.6;">
+        <p style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;letter-spacing:0.08em;text-transform:uppercase;color:#c43c14;margin:0 0 12px;">ClipCLI · Screenshot → Terminal</p>
+        <h1 style="font-size:34px;line-height:1.12;letter-spacing:-0.03em;margin:0 0 14px;">Give your terminal AI visual context.</h1>
+        <p style="max-width:680px;margin:0 0 20px;">
+          Paste a screenshot with Ctrl+V or Cmd+V, redact or annotate locally in your browser, generate a one-time curl-ready URL (or a 1–5 hour custom expiration link), and copy a safe AI-ready prompt for Claude Code, Codex CLI, or Gemini CLI over SSH. Free, open source, and zero signup required.
         </p>
-        <h2>Developer Guides &amp; Documentation</h2>
+        <h2 style="font-size:18px;margin:24px 0 8px;">Core Features</h2>
         <ul>
-          <li><a href="/claude-code-image-sharing">Share Screenshots with Claude Code Over SSH</a></li>
-          <li><a href="/codex-cli-image-sharing">Provide Images to OpenAI Codex CLI</a></li>
-          <li><a href="/gemini-cli-image-sharing">Send Screenshots to Gemini CLI</a></li>
-          <li><a href="/ssh-screenshot-sharing">SSH &amp; Headless Linux Screenshot Sharing</a></li>
+          <li><strong>Local Browser Image Editor:</strong> Crop, solid redaction, pixelation, blur, freehand draw, arrows, and highlighting run 100% locally before upload.</li>
+          <li><strong>One-Time Access (Default):</strong> Image links permanently self-destruct after the first successful download (unused links auto-expire after 5 hours).</li>
+          <li><strong>Custom Expiration (1–5 Hours):</strong> Switch off one-time access to select a 1h, 2h, 3h, 4h, or 5h timed link.</li>
+          <li><strong>Privacy &amp; Security:</strong> Lossless EXIF/XMP metadata stripping, 192-bit random IDs, 256-bit deletion tokens, and strict <code>no-store</code> / <code>noindex</code> headers.</li>
+        </ul>
+        <h2 style="font-size:18px;margin:24px 0 8px;">Developer Guides &amp; Documentation</h2>
+        <ul>
+          <li><a href="/claude-code-image-sharing">How to Share Screenshots with Claude Code Over SSH</a></li>
+          <li><a href="/codex-cli-image-sharing">How to Provide Images to OpenAI Codex CLI</a></li>
+          <li><a href="/gemini-cli-image-sharing">How to Send Screenshots to Gemini CLI</a></li>
+          <li><a href="/one-time-image-links">One-Time Image Sharing Links for Developers</a></li>
+          <li><a href="/terminal-ai-visual-context">How to Give Terminal AI Coding Agents Visual Context (Comparison)</a></li>
+          <li><a href="/ssh-screenshot-sharing">Share Screenshots Over SSH &amp; Headless Linux Servers</a></li>
           <li><a href="/clipboard-to-terminal">Clipboard to Terminal Image Workflow</a></li>
-          <li><a href="/temporary-image-hosting">Temporary Image Hosting for Developers</a></li>
+          <li><a href="/temporary-image-hosting">Privacy-First Temporary Image Hosting for Developers</a></li>
           <li><a href="/self-hosting">Self-Hosting ClipCLI</a></li>
           <li><a href="/docs">Documentation &amp; API Reference</a></li>
           <li><a href="/faq">Frequently Asked Questions</a></li>
         </ul>
       </main>
-    </noscript>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
     <!-- Cloudflare Web Analytics (zero-cookie, privacy-first) -->
     <script

@@ -14,13 +14,16 @@ export function Footer({ onOpenLegal }: FooterProps) {
           <ShieldIcon className="h-3.5 w-3.5 shrink-0 text-[var(--ink-muted)]" />
           <span>
             <strong className="font-medium text-[var(--ink-secondary)]">{APP_NAME}</strong> —{' '}
-            {APP_TAGLINE} Links expire after 5 hours; redact secrets before pasting.
+            {APP_TAGLINE} One-time links by default (or 1–5h custom); edit &amp; redact locally.
           </span>
         </div>
 
         <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 font-mono text-[11px]">
           <a href="/docs" className="inline-flex min-h-[24px] items-center px-1 transition-colors hover:text-[var(--ink-primary)]">
             Docs
+          </a>
+          <a href="/one-time-image-links" className="inline-flex min-h-[24px] items-center px-1 transition-colors hover:text-[var(--ink-primary)]">
+            One-time
           </a>
           <a href="/faq" className="inline-flex min-h-[24px] items-center px-1 transition-colors hover:text-[var(--ink-primary)]">
             FAQ

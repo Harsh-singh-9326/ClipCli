@@ -2,7 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { buildAiPrompt } from '../shared/prompt';
 import { Footer } from './components/Footer';
 import { Header } from './components/Header';
-import { ClockIcon, RefreshIcon, TrashIcon } from './components/Icons';
+import { ClockIcon, EyeOffIcon, RefreshIcon, TrashIcon } from './components/Icons';
 import { InstructionsInput } from './components/InstructionsInput';
 import type { LegalTab } from './components/LegalModal';
 import { OutputPanel } from './components/OutputPanel';
@@ -17,12 +17,17 @@ import { useUpload } from './hooks/useUpload';
 
 const AgentGuideModal = lazy(() => import('./components/AgentGuideModal'));
 const LegalModal = lazy(() => import('./components/LegalModal'));
+const ImageEditor = lazy(() => import('./components/ImageEditor'));
 
 export function App() {
   const { theme, toggleTheme } = useTheme();
   const {
     state,
-    startUpload,
+    stageFile,
+    commitUpload,
+    cancelStaging,
+    setOneTime,
+    setTtlHours,
     selectHistoryItem,
     retryUpload,
     cancelUpload,
@@ -61,9 +66,15 @@ export function App() {
     };
   }, []);
 
-  // Anonymous daily unique-visit ping (zero cookies, zero PII)
+  // Anonymous daily unique-visit ping (zero cookies, zero PII; deduplicated per browser tab session)
   useEffect(() => {
     if (typeof window === 'undefined') return;
+    try {
+      if (window.sessionStorage.getItem('clipcli_visit_pinged') === '1') return;
+      window.sessionStorage.setItem('clipcli_visit_pinged', '1');
+    } catch {
+      // Proceed if sessionStorage is unavailable in private contexts
+    }
     fetch('/api/v1/visit', { method: 'POST', keepalive: true }).catch(() => {});
   }, []);
 
@@ -79,9 +90,9 @@ export function App() {
 
   const handleImagePasted = useCallback(
     (file: File) => {
-      void startUpload(file, 'paste');
+      void stageFile(file, 'paste');
     },
-    [startUpload],
+    [stageFile],
   );
 
   const handleNonImagePasted = useCallback(() => {
@@ -100,13 +111,21 @@ export function App() {
     if (!state.upload) return '';
     try {
       const origin = typeof window !== 'undefined' ? window.location.origin : undefined;
-      return buildAiPrompt(state.upload.url, instructions, origin);
+      return buildAiPrompt(state.upload.url, instructions, origin, {
+        oneTime: state.upload.oneTime,
+      });
     } catch {
       return '';
     }
   }, [state.upload, instructions]);
 
+  const isStaging =
+    state.status === 'staging' &&
+    state.stagedFile !== null &&
+    state.stagedPreviewUrl !== null;
+
   const hasActiveUpload =
+    !isStaging &&
     state.upload !== null &&
     (state.status === 'success' || state.status === 'deleting' || state.status === 'expired');
 
@@ -188,7 +207,27 @@ export function App() {
           onDismissError={clearError}
         />
 
-        {!hasActiveUpload ? (
+        {isStaging && state.stagedFile && state.stagedPreviewUrl ? (
+          <Suspense
+            fallback={
+              <div className="flex flex-1 items-center justify-center p-12 font-mono text-xs text-[var(--ink-secondary)]">
+                Loading local editor…
+              </div>
+            }
+          >
+            <ImageEditor
+              key={state.stagedPreviewUrl}
+              file={state.stagedFile}
+              previewUrl={state.stagedPreviewUrl}
+              oneTime={state.oneTime}
+              ttlHours={state.ttlHours}
+              onOneTimeChange={setOneTime}
+              onTtlHoursChange={setTtlHours}
+              onUpload={(finalFile) => void commitUpload(finalFile)}
+              onCancel={cancelStaging}
+            />
+          </Suspense>
+        ) : !hasActiveUpload ? (
           /* Swiss Architectural Asymmetric Split Canvas (Empty / Uploading State) */
           <div className="grid flex-1 grid-cols-1 lg:grid-cols-12">
             {/* Left Editorial Rail */}
@@ -203,8 +242,8 @@ export function App() {
                 </h1>
 
                 <p className="mt-4 text-sm leading-relaxed text-[var(--ink-secondary)] sm:text-[15px]">
-                  Paste a screenshot, get a temporary direct URL, and copy a universal prompt for
-                  Codex, Claude Code, Gemini CLI, or any agent running over SSH.
+                  Paste a screenshot, redact sensitive fields locally in your browser, get a
+                  one-time direct URL, and copy a safe prompt for Codex, Claude Code, or Gemini CLI.
                 </p>
 
                 {/* Recent session switcher if user already uploaded in this tab */}
@@ -237,7 +276,23 @@ export function App() {
                     Workflow
                   </dt>
                   <dd className="text-right text-[var(--ink-primary)]">
-                    Paste → URL → Copy → Agent
+                    Paste → Edit → URL → Agent
+                  </dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-4 py-2.5">
+                  <dt className="text-[10px] uppercase tracking-[0.08em] text-[var(--ink-muted)]">
+                    Access
+                  </dt>
+                  <dd className="text-right text-[var(--ink-secondary)]">
+                    One-time default · 1–5h custom
+                  </dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-4 py-2.5">
+                  <dt className="text-[10px] uppercase tracking-[0.08em] text-[var(--ink-muted)]">
+                    Privacy
+                  </dt>
+                  <dd className="text-right text-[var(--ink-secondary)]">
+                    Local redaction · EXIF stripped
                   </dd>
                 </div>
                 <div className="flex items-baseline justify-between gap-4 py-2.5">
@@ -246,22 +301,6 @@ export function App() {
                   </dt>
                   <dd className="text-right text-[var(--ink-secondary)]">
                     PNG · JPEG · WebP · 10 MB
-                  </dd>
-                </div>
-                <div className="flex items-baseline justify-between gap-4 py-2.5">
-                  <dt className="text-[10px] uppercase tracking-[0.08em] text-[var(--ink-muted)]">
-                    Retention
-                  </dt>
-                  <dd className="text-right text-[var(--ink-secondary)]">
-                    5h auto-delete · EXIF stripped
-                  </dd>
-                </div>
-                <div className="flex items-baseline justify-between gap-4 py-2.5">
-                  <dt className="text-[10px] uppercase tracking-[0.08em] text-[var(--ink-muted)]">
-                    Access
-                  </dt>
-                  <dd className="text-right text-[var(--ink-secondary)]">
-                    curl / wget · No signup
                   </dd>
                 </div>
               </dl>
@@ -274,7 +313,7 @@ export function App() {
                 progress={state.progress}
                 previewUrl={state.previewUrl}
                 pendingFile={state.pendingFile}
-                onFileSelected={(file, source) => void startUpload(file, source)}
+                onFileSelected={(file, source) => void stageFile(file, source)}
                 onCancelUpload={cancelUpload}
                 onValidationError={setValidationError}
               />
@@ -300,6 +339,17 @@ export function App() {
                     </span>
                   </div>
 
+                  {state.upload.oneTime ? (
+                    <span className="inline-flex items-center gap-1 rounded border border-[var(--accent-rule)] bg-[var(--accent-soft)] px-2 py-0.5 font-mono text-[11px] font-semibold uppercase tracking-[0.04em] text-[var(--accent-ink)]">
+                      <EyeOffIcon className="h-3 w-3" />
+                      One-time
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 rounded border border-[var(--rule-strong)] bg-[var(--bg-recessed)] px-2 py-0.5 font-mono text-[11px] font-medium uppercase tracking-[0.04em] text-[var(--ink-secondary)]">
+                      {state.upload.ttlHours}h timed
+                    </span>
+                  )}
+
                   <span
                     className={`inline-flex items-center gap-1.5 font-mono text-xs ${
                       isExpired || countdown.remainingMs < 15 * 60 * 1000
@@ -309,7 +359,11 @@ export function App() {
                     title={`Expires at ${new Date(state.upload.expiresAt).toLocaleTimeString()}`}
                   >
                     <ClockIcon className="h-3.5 w-3.5" />
-                    {countdown.expired ? 'Expired' : `Expires in ${countdown.formatted}`}
+                    {countdown.expired
+                      ? 'Expired'
+                      : state.upload.oneTime
+                        ? `Unused expires in ${countdown.formatted}`
+                        : `Expires in ${countdown.formatted}`}
                   </span>
 
                   {state.history.length > 1 ? (
@@ -350,7 +404,7 @@ export function App() {
                     aria-label="Upload a different image"
                     onChange={(e) => {
                       const file = e.target.files?.[0];
-                      if (file) void startUpload(file, 'file');
+                      if (file) void stageFile(file, 'file');
                       e.target.value = '';
                     }}
                   />
@@ -407,7 +461,7 @@ export function App() {
                   upload={state.upload}
                   previewUrl={state.previewUrl}
                   isExpired={isExpired}
-                  onReplaceFile={(file) => void startUpload(file, 'file')}
+                  onReplaceFile={(file) => void stageFile(file, 'file')}
                 />
               </div>
 
@@ -421,6 +475,7 @@ export function App() {
                 <OutputPanel
                   directUrl={state.upload.url}
                   promptText={generatedPrompt}
+                  oneTime={state.upload.oneTime}
                   hasCustomInstructions={instructions.trim().length > 0}
                   disabled={isExpired || state.status === 'deleting' || !generatedPrompt}
                   onAnnounce={setCopyAnnouncement}

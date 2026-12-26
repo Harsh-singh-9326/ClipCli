@@ -6,7 +6,8 @@ Anonymous image uploading carries real abuse, malware-hosting, and data-exposure
 
 ## 1. Threat Model & Access Boundaries
 
-- **Bearer-link access model (explicitly not E2EE or private):** Every upload receives a cryptographically random 192-bit identifier (`24` random bytes encoded as 32 URL-safe base64url characters). Anyone who holds the URL can download the image until it expires (default 1 hour) or is manually deleted.
+- **Bearer-link access model & one-time default (explicitly not E2EE):** Every upload receives a cryptographically random 192-bit identifier (`24` random bytes encoded as 32 URL-safe base64url characters). By default (`oneTime: true`), the link is permanently deleted from both storage and database immediately after its first successful `GET` download (unused links expire after 5 hours). Users may alternatively choose Custom Expiry mode (`1h`, `2h`, `3h`, `4h`, or `5h` multi-use). Note that chat/messaging link previewers perform `GET` requests and can prematurely consume one-time links; copies already downloaded by a client cannot be remotely revoked.
+- **100% local redaction before upload:** Cropping, solid redaction, pixelation, blur, and annotations execute solely inside the user's browser (`src/lib/image-editor.ts`); unredacted source pixels are never sent to ClipCLI servers.
 - **No enumeration:** Guessing a valid 192-bit identifier is computationally infeasible ($2^{192}$ keyspace), and `/i/:id` is rate-limited per IP.
 - **Separate deletion credential:** Deleting an image requires a separate 256-bit random `deleteToken` returned only once in the upload response. Only its SHA-256 hash is stored in R2 object metadata and verified via constant-time comparison (`constantTimeEqual`). Holding a viewing URL alone cannot delete an image.
 - **User responsibility notice:** The UI explicitly warns users not to upload unredacted passwords, API keys, secrets, or confidential personal data.

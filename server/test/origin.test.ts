@@ -18,6 +18,8 @@ interface StoredRow {
   sha256: string;
   delete_token_hash: string;
   metadata_stripped: boolean;
+  one_time: boolean;
+  ttl_hours: number;
   created_at: Date;
   expires_at: Date;
 }
@@ -49,8 +51,10 @@ class InMemoryPgPool {
         sha256: params[6] as string,
         delete_token_hash: params[7] as string,
         metadata_stripped: params[8] as boolean,
-        created_at: params[9] as Date,
-        expires_at: params[10] as Date,
+        one_time: params[9] as boolean,
+        ttl_hours: params[10] as number,
+        created_at: params[11] as Date,
+        expires_at: params[12] as Date,
       };
       this.rows.set(row.id, row);
       return { rows: [], rowCount: 1 };
@@ -60,6 +64,16 @@ class InMemoryPgPool {
       const id = params[0] as string;
       const row = this.rows.get(id);
       return { rows: row ? [row] : [], rowCount: row ? 1 : 0 };
+    }
+
+    if (normalized.startsWith('DELETE FROM images WHERE id = $1 AND one_time = TRUE')) {
+      const id = params[0] as string;
+      const row = this.rows.get(id);
+      if (!row || !row.one_time || row.expires_at.getTime() <= Date.now()) {
+        return { rows: [], rowCount: 0 };
+      }
+      this.rows.delete(id);
+      return { rows: [row], rowCount: 1 };
     }
 
     if (normalized.startsWith('DELETE FROM images WHERE id = $1')) {
@@ -334,7 +348,7 @@ describe('ClipCLI Origin Server (PostgreSQL + SSD) security, expiration & recove
     ]);
 
     for (const r of results) {
-      expect([200, 404]).toContain(r.status);
+      expect([200, 404, 410]).toContain(r.status);
     }
 
     // Oversized abuse payload rejected with 413
@@ -353,5 +367,123 @@ describe('ClipCLI Origin Server (PostgreSQL + SSD) security, expiration & recove
       }),
     );
     expect(hugeAbuse.status).toBe(413);
+  });
+
+  it('enforces atomic one-time consumption on PostgreSQL + SSD, ignores HEAD, and preserves link on failed read', async () => {
+    const { app } = createOriginApp(makeConfig(), {
+      pool: pool as unknown as Pool,
+      store,
+    });
+    const png = createTestPng();
+
+    const upRes = await app.fetch(
+      new Request('https://origin.local/api/v1/images', {
+        method: 'POST',
+        headers: {
+          'X-ClipCLI-Origin-Secret': TEST_SECRET,
+          'Content-Type': 'image/png',
+        },
+        body: png,
+      }),
+    );
+    expect(upRes.status).toBe(201);
+    const uploaded = (await upRes.json()) as UploadResponse;
+    expect(uploaded.oneTime).toBe(true);
+    expect(uploaded.ttlHours).toBe(5);
+
+    // HEAD requests must NOT consume the one-time link
+    const head1 = await app.fetch(
+      new Request(`https://origin.local/i/${uploaded.id}`, {
+        method: 'HEAD',
+        headers: { 'X-ClipCLI-Origin-Secret': TEST_SECRET },
+      }),
+    );
+    expect(head1.status).toBe(200);
+    expect(head1.headers.get('X-Image-One-Time')).toBe('true');
+    expect(pool.rows.has(uploaded.id)).toBe(true);
+
+    // Simulated disk read failure must NOT consume the DB record
+    const originalRead = store.readImage.bind(store);
+    store.readImage = async () => {
+      throw new Error('Simulated transient disk I/O error');
+    };
+    const failedGet = await app.fetch(
+      new Request(`https://origin.local/i/${uploaded.id}`, {
+        headers: { 'X-ClipCLI-Origin-Secret': TEST_SECRET },
+      }),
+    );
+    expect(failedGet.status).toBe(503);
+    expect(pool.rows.has(uploaded.id)).toBe(true);
+    store.readImage = originalRead;
+
+    // 6 concurrent GETs: strictly ONE succeeds (200), all others get 404 or 410, and both DB + SSD are cleaned
+    const concurrent = await Promise.all(
+      Array.from({ length: 6 }, () =>
+        app.fetch(
+          new Request(`https://origin.local/i/${uploaded.id}`, {
+            headers: { 'X-ClipCLI-Origin-Secret': TEST_SECRET },
+          }),
+        ),
+      ),
+    );
+    const statuses = concurrent.map((r) => r.status);
+    expect(statuses.filter((s) => s === 200)).toHaveLength(1);
+    expect(statuses.filter((s) => s === 404 || s === 410)).toHaveLength(5);
+    expect(pool.rows.has(uploaded.id)).toBe(false);
+    expect(await store.exists(uploaded.id)).toBe(false);
+  });
+
+  it('supports custom 1h-5h expiration mode when one-time is disabled and rejects invalid TTLs', async () => {
+    const { app } = createOriginApp(makeConfig(), {
+      pool: pool as unknown as Pool,
+      store,
+    });
+    const png = createTestPng();
+
+    const bad = await app.fetch(
+      new Request('https://origin.local/api/v1/images', {
+        method: 'POST',
+        headers: {
+          'X-ClipCLI-Origin-Secret': TEST_SECRET,
+          'Content-Type': 'image/png',
+          'X-One-Time': 'false',
+          'X-TTL-Hours': '9',
+        },
+        body: png,
+      }),
+    );
+    expect(bad.status).toBe(400);
+
+    const ok = await app.fetch(
+      new Request('https://origin.local/api/v1/images', {
+        method: 'POST',
+        headers: {
+          'X-ClipCLI-Origin-Secret': TEST_SECRET,
+          'Content-Type': 'image/png',
+          'X-One-Time': 'false',
+          'X-TTL-Hours': '3',
+        },
+        body: png,
+      }),
+    );
+    expect(ok.status).toBe(201);
+    const uploaded = (await ok.json()) as UploadResponse;
+    expect(uploaded.oneTime).toBe(false);
+    expect(uploaded.ttlHours).toBe(3);
+    expect(Date.parse(uploaded.expiresAt) - Date.parse(uploaded.createdAt)).toBe(3 * 3600 * 1000);
+
+    // Repeated GETs succeed
+    const g1 = await app.fetch(
+      new Request(`https://origin.local/i/${uploaded.id}`, {
+        headers: { 'X-ClipCLI-Origin-Secret': TEST_SECRET },
+      }),
+    );
+    const g2 = await app.fetch(
+      new Request(`https://origin.local/i/${uploaded.id}`, {
+        headers: { 'X-ClipCLI-Origin-Secret': TEST_SECRET },
+      }),
+    );
+    expect(g1.status).toBe(200);
+    expect(g2.status).toBe(200);
   });
 });

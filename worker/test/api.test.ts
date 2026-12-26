@@ -10,7 +10,7 @@ function makeEnv(bucket: MockR2Bucket, overrides?: Partial<Env>): Env {
     IMAGES_BUCKET: bucket as unknown as R2Bucket,
     ENVIRONMENT: 'test',
     UPLOADS_ENABLED: 'true',
-    IMAGE_TTL_SECONDS: '3600',
+    IMAGE_TTL_SECONDS: '18000',
     MAX_FILE_BYTES: String(10 * 1024 * 1024),
     MAX_STORAGE_BYTES: String(5 * 1024 * 1024 * 1024),
     MAX_ACTIVE_OBJECTS: '10000',
@@ -67,16 +67,35 @@ describe('ClipCLI Worker API functional suite', () => {
     expect(uploaded.height).toBe(180);
     expect(uploaded.filename).toBe('error-screenshot.png');
     expect(uploaded.metadataStripped).toBe(true);
+    expect(uploaded.oneTime).toBe(true);
+    expect(uploaded.ttlHours).toBe(5);
     expect(uploaded.deleteToken.length).toBeGreaterThanOrEqual(32);
 
-    // Direct GET returns raw image bytes (not HTML) and strict security/no-cache headers
+    // HEAD returns metadata without body AND does NOT consume a one-time link
+    const headRes1 = await app.fetch(new Request(uploaded.url, { method: 'HEAD' }), env);
+    expect(headRes1.status).toBe(200);
+    expect(headRes1.headers.get('Content-Type')).toBe('image/png');
+    expect(headRes1.headers.get('Content-Length')).toBe(String(uploaded.size));
+    expect(headRes1.headers.get('X-Image-One-Time')).toBe('true');
+    expect(headRes1.headers.get('CDN-Cache-Control')).toBe('no-store');
+    expect((await headRes1.arrayBuffer()).byteLength).toBe(0);
+
+    const headRes2 = await app.fetch(new Request(uploaded.url, { method: 'HEAD' }), env);
+    expect(headRes2.status).toBe(200);
+
+    // Direct GET returns raw image bytes (not HTML), strict no-cache headers, and consumes the one-time link
     const getRes = await app.fetch(new Request(uploaded.url), env);
     expect(getRes.status).toBe(200);
     expect(getRes.headers.get('Content-Type')).toBe('image/png');
     expect(getRes.headers.get('X-Content-Type-Options')).toBe('nosniff');
     expect(getRes.headers.get('X-Robots-Tag')).toContain('noindex');
     expect(getRes.headers.get('Cache-Control')).toContain('no-store');
+    expect(getRes.headers.get('CDN-Cache-Control')).toBe('no-store');
+    expect(getRes.headers.get('Pragma')).toBe('no-cache');
+    expect(getRes.headers.get('Expires')).toBe('0');
     expect(getRes.headers.get('Content-Security-Policy')).toContain('sandbox');
+    expect(getRes.headers.get('X-Image-One-Time')).toBe('true');
+    expect(getRes.headers.get('X-Image-Consumed')).toBe('true');
     expect(getRes.headers.get('X-Image-Width')).toBe('320');
     expect(getRes.headers.get('X-Image-Height')).toBe('180');
 
@@ -86,12 +105,93 @@ describe('ClipCLI Worker API functional suite', () => {
     expect(downloaded[0]).toBe(0x89);
     expect(downloaded[1]).toBe(0x50);
 
-    // HEAD returns metadata without body
-    const headRes = await app.fetch(new Request(uploaded.url, { method: 'HEAD' }), env);
-    expect(headRes.status).toBe(200);
-    expect(headRes.headers.get('Content-Type')).toBe('image/png');
-    expect(headRes.headers.get('Content-Length')).toBe(String(uploaded.size));
-    expect((await headRes.arrayBuffer()).byteLength).toBe(0);
+    // Second GET must fail because the one-time link was consumed and deleted from R2
+    const secondGet = await app.fetch(new Request(uploaded.url), env);
+    expect([404, 410]).toContain(secondGet.status);
+    expect(bucket.store.has(imageObjectKey(uploaded.id))).toBe(false);
+  });
+
+  it('safely handles concurrent GETs on a one-time link so strictly one succeeds and aborted requests do not consume it', async () => {
+    const env = makeEnv(bucket);
+    const png = createTestPng({ width: 100, height: 100 });
+
+    const uploadRes = await app.fetch(
+      new Request('https://clipcli.dev/api/v1/images', {
+        method: 'POST',
+        headers: { 'Content-Type': 'image/png' },
+        body: png,
+      }),
+      env,
+    );
+    const uploaded = (await uploadRes.json()) as UploadResponse;
+
+    // Pre-aborted GET request must not consume the link
+    const abortCtrl = new AbortController();
+    abortCtrl.abort();
+    const abortedRes = await app.fetch(
+      new Request(uploaded.url, { signal: abortCtrl.signal }),
+      env,
+    );
+    expect(abortedRes.status).toBe(499);
+    expect(bucket.store.has(imageObjectKey(uploaded.id))).toBe(true);
+
+    // 5 concurrent GET requests: strictly ONE gets 200, others get 404/410
+    const responses = await Promise.all(
+      Array.from({ length: 5 }, () => app.fetch(new Request(uploaded.url), env)),
+    );
+    const statuses = responses.map((r) => r.status);
+    expect(statuses.filter((s) => s === 200)).toHaveLength(1);
+    expect(statuses.filter((s) => s === 404 || s === 410)).toHaveLength(4);
+    expect(bucket.store.has(imageObjectKey(uploaded.id))).toBe(false);
+  });
+
+  it('supports custom expiration mode (1h-5h) with repeated downloads and rejects invalid TTL values', async () => {
+    const env = makeEnv(bucket);
+    const png = createTestPng();
+
+    // Invalid TTL rejected with 400
+    for (const badTtl of ['0', '6', '24', 'abc']) {
+      const badRes = await app.fetch(
+        new Request('https://clipcli.dev/api/v1/images', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'image/png',
+            'X-One-Time': 'false',
+            'X-TTL-Hours': badTtl,
+          },
+          body: png,
+        }),
+        env,
+      );
+      expect(badRes.status).toBe(400);
+    }
+
+    // Valid custom 2-hour timed link allows multiple downloads
+    const uploadRes = await app.fetch(
+      new Request('https://clipcli.dev/api/v1/images', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'image/png',
+          'X-One-Time': 'false',
+          'X-TTL-Hours': '2',
+        },
+        body: png,
+      }),
+      env,
+    );
+    expect(uploadRes.status).toBe(201);
+    const uploaded = (await uploadRes.json()) as UploadResponse;
+    expect(uploaded.oneTime).toBe(false);
+    expect(uploaded.ttlHours).toBe(2);
+
+    const ttlMs = Date.parse(uploaded.expiresAt) - Date.parse(uploaded.createdAt);
+    expect(ttlMs).toBe(2 * 3600 * 1000);
+
+    const get1 = await app.fetch(new Request(uploaded.url), env);
+    const get2 = await app.fetch(new Request(uploaded.url), env);
+    expect(get1.status).toBe(200);
+    expect(get2.status).toBe(200);
+    expect(get1.headers.get('X-Image-One-Time')).toBe('false');
   });
 
   it('supports multipart/form-data upload and generates unique IDs for duplicate filenames', async () => {

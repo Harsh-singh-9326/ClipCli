@@ -21,6 +21,15 @@ describe('buildAiPrompt and URL safety', () => {
     expect(prompt).toContain('12. If image inspection or network access is unavailable');
     expect(prompt).toContain(DEFAULT_INSPECTION_FOOTER);
     expect(prompt).not.toContain('User request:');
+    expect(prompt).toContain('one-time access URL');
+    expect(prompt).toContain('only once');
+  });
+
+  it('omits one-time download restriction when oneTime is false', () => {
+    const prompt = buildAiPrompt(VALID_URL, '', 'https://clipcli.dev', { oneTime: false });
+    expect(prompt).toContain(`Download the image from the following URL:\n\n${VALID_URL}`);
+    expect(prompt).not.toContain('one-time access URL');
+    expect(prompt).toContain('4. Download the image into this directory using a unique and safe filename.');
   });
 
   it('appends user instructions under a clearly labeled User request section without altering them', () => {

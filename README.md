@@ -10,21 +10,22 @@ ClipCLI is a lightweight, zero-signup web utility that bridges your local clipbo
 ## Core Workflow
 
 1. **Take a screenshot** on Windows, macOS, Linux, Android, or iOS.
-2. **Paste anywhere** on ClipCLI (`Ctrl + V` / `⌘ + V`), drag-and-drop, or select a file.
-3. **Automatic upload** validates the image, strips EXIF/metadata losslessly, stores it privately on SSD with PostgreSQL metadata for 5 hours, and returns a 192-bit direct image URL (`https://clipcli.pages.dev/i/<id>`).
-4. **Optionally type instructions** (kept 100% client-side in your browser; never sent to the backend).
-5. **Copy the AI-ready prompt** (or copy only the raw URL) and paste it into your terminal coding agent.
+2. **Paste anywhere** on ClipCLI (`Ctrl + V` / `⌘ + V`), drag-and-drop, or select a file to stage it locally.
+3. **Optionally edit or redact locally in your browser** (crop, solid redaction, pixelation, blur, freehand draw, arrows, highlight, undo/redo/reset) so sensitive secrets never leave your device.
+4. **Choose access policy** — **One-time access (default)** self-destructs immediately after the first successful download (or expires after 5 hours if unused), or switch to **Custom expiry** (`1h`, `2h`, `3h`, `4h`, or `5h` multi-use).
+5. **Upload & copy** — press `Ctrl + Enter` / `⌘ + Enter` to upload and again to copy the AI-ready prompt (or copy only the raw `curl`-ready URL) and paste into your terminal coding agent.
 
-No accounts, no login, no cookies, no third-party trackers, and no LLM API keys.
+No accounts, no login, no cookies, no third-party ad trackers, and no LLM API keys.
 
 ---
 
 ## Architecture & Tech Stack
 
-- **Frontend:** React 19, TypeScript, Vite 6, Tailwind CSS v4 (light & dark mode, WCAG 2.2 AA accessible, minimal JS bundle).
-- **Production Deployment:** Live at **`https://clipcli.pages.dev`** (Cloudflare Pages + Pages Functions proxy in `functions/`) forwarding `/api/*` and `/i/*` over TLS 1.3 + shared 256-bit origin secret to the host's hardened Node/Hono server (`server/src/index.ts`, `clipcli-server.service`), backed by **PostgreSQL 18** (`clipcli` DB) and **local SSD** (`/var/lib/clipcli/images/`) with automatic 5-hour expiration and 5-minute cleanup sweeps.
-- **Alternative Cloudflare-Only Deployment:** A standalone Cloudflare Worker + R2 implementation is also included in `worker/src/` and `wrangler.jsonc`.
-- **Security:** Binary magic-byte & structural PNG/JPEG/WebP parser, CRC-32 validation, 32 MP decompression-bomb limits, polyglot rejection, lossless EXIF/XMP/comment stripping, separate 256-bit hashed deletion tokens, native Cloudflare Rate Limiting bindings, and strict CSP/no-cache/no-index headers.
+- **Frontend:** React 19, TypeScript, Vite 6, Tailwind CSS v4 (light & dark mode, WCAG 2.2 AA accessible, lazy-loaded local HTML5 Canvas image editor (`6.83 KB` gzip), versioned static-asset Service Worker strictly bypassing `/api/*` and `/i/*`).
+- **Production Deployment:** Live at **`https://clipcli.pages.dev`** (Cloudflare Pages + Pages Functions proxy in `functions/`) forwarding `/api/*` and `/i/*` over TLS 1.3 + shared 256-bit origin secret to the host's hardened Node/Hono server (`server/src/index.ts`, `clipcli-server.service`), backed by **PostgreSQL 18** (`clipcli` DB with atomic `DELETE ... RETURNING` one-time link claims) and **local SSD** (`/var/lib/clipcli/images/`) with default one-time access, custom 1–5h expiration, and 5-minute cleanup sweeps.
+- **Alternative Cloudflare-Only Deployment:** A standalone Cloudflare Worker + R2 implementation with full v2 feature parity is also included in `worker/src/` and `wrangler.jsonc`.
+- **SEO, AEO & GEO:** Pre-rendered crawler-readable homepage shell + 11 static developer guide pages (`scripts/build-seo-pages.mjs`), JSON-LD structured data, `sitemap.xml`, `robots.txt`, `llms.txt`, and IndexNow support (`scripts/ping-indexnow.mjs`).
+- **Security:** 100% client-side redaction before upload, binary magic-byte & structural PNG/JPEG/WebP parser, CRC-32 validation, 32 MP decompression-bomb limits, polyglot rejection, lossless EXIF/XMP/comment stripping, atomic one-time link deletion, separate 256-bit hashed deletion tokens, rate limiting, and strict CSP/`no-store`/`CDN-Cache-Control: no-store`/`noindex` headers.
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) and [SECURITY.md](SECURITY.md) for deep dives, threat model, and verified cost estimates from 100 to 100,000 daily uploads.
 

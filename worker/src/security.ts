@@ -173,7 +173,10 @@ export function buildSecurityHeaders(
   if (kind === 'api') {
     return {
       ...common,
-      'Cache-Control': 'no-store',
+      'Cache-Control': 'private, no-store, no-cache, must-revalidate, max-age=0',
+      'CDN-Cache-Control': 'no-store',
+      Pragma: 'no-cache',
+      Expires: '0',
       'X-Robots-Tag': 'noindex, nofollow',
       'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'",
     };
@@ -188,6 +191,7 @@ export function buildSecurityHeaders(
       "img-src 'self' blob: data:",
       "connect-src 'self'",
       "font-src 'self'",
+      "worker-src 'self'",
       "object-src 'none'",
       "base-uri 'self'",
       "form-action 'self'",

@@ -4,6 +4,7 @@ import type {
   ApiErrorBody,
   ApiErrorCode,
   DeleteResponse,
+  UploadAccessOptions,
   UploadResponse,
 } from '../../shared/types';
 
@@ -26,7 +27,7 @@ export class ApiClientError extends Error {
   }
 }
 
-export interface UploadProgressOptions {
+export interface UploadProgressOptions extends UploadAccessOptions {
   onProgress?: (percent: number) => void;
   signal?: AbortSignal;
 }
@@ -83,6 +84,12 @@ export function uploadImageFile(
       xhr.setRequestHeader('Content-Type', file.type);
     } else {
       xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+    }
+
+    const oneTime = options.oneTime ?? true;
+    xhr.setRequestHeader('X-One-Time', oneTime ? 'true' : 'false');
+    if (options.ttlHours !== undefined) {
+      xhr.setRequestHeader('X-TTL-Hours', String(options.ttlHours));
     }
 
     xhr.upload.onprogress = (event) => {

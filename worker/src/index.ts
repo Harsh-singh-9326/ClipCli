@@ -2,6 +2,7 @@ import { Hono, type Context } from 'hono';
 import {
   APP_VERSION,
   IMAGE_ID_REGEX,
+  parseUploadAccessOptions,
 } from '../../shared/constants';
 import type {
   ApiErrorBody,
@@ -33,6 +34,7 @@ import {
   deleteImageWithToken,
   getValidImage,
   headValidImage,
+  imageObjectKey,
   storeImage,
 } from './storage';
 
@@ -42,12 +44,33 @@ const fallbackDownloadLimiter = new InMemoryRateLimiter(240, 60);
 const fallbackDeleteLimiter = new InMemoryRateLimiter(30, 60);
 const fallbackAbuseLimiter = new InMemoryRateLimiter(5, 60);
 
+/**
+ * In-isolate synchronous claim guard for one-time R2 image links.
+ * Prevents two concurrent GET requests in the same Worker isolate from both reading the same one-time object.
+ */
+const claimedOneTimeIds = new Map<string, number>();
+
+function claimOneTimeIdInIsolate(id: string): boolean {
+  const now = Date.now();
+  if (claimedOneTimeIds.size > 2048) {
+    for (const [k, ts] of claimedOneTimeIds) {
+      if (now - ts > 60_000) claimedOneTimeIds.delete(k);
+    }
+  }
+  if (claimedOneTimeIds.has(id)) {
+    return false;
+  }
+  claimedOneTimeIds.set(id, now);
+  return true;
+}
+
 export function resetFallbackRateLimiters(): void {
   fallbackUploadLimiter.reset();
   fallbackUploadBurstLimiter.reset();
   fallbackDownloadLimiter.reset();
   fallbackDeleteLimiter.reset();
   fallbackAbuseLimiter.reset();
+  claimedOneTimeIds.clear();
 }
 
 function applyHeaders(c: Context<{ Bindings: Env }>, headers: Record<string, string>): void {
@@ -145,7 +168,7 @@ export function createApp() {
         resHeaders['Access-Control-Allow-Origin'] = corsOrigin;
         resHeaders['Access-Control-Allow-Methods'] = 'GET, POST, DELETE, OPTIONS';
         resHeaders['Access-Control-Allow-Headers'] =
-          'Content-Type, X-Filename, X-Delete-Token, Authorization';
+          'Content-Type, X-Filename, X-Delete-Token, X-One-Time, X-TTL-Hours, Authorization';
         resHeaders['Access-Control-Max-Age'] = '600';
       }
       return new Response(null, { status: 204, headers: resHeaders });
@@ -257,6 +280,8 @@ export function createApp() {
 
     let rawBytes: Uint8Array;
     let rawFilename: string | null;
+    let rawOneTime: string | null = c.req.header('X-One-Time') ?? null;
+    let rawTtlHours: string | null = c.req.header('X-TTL-Hours') ?? null;
 
     try {
       if (isMultipart) {
@@ -278,6 +303,14 @@ export function createApp() {
             `Image exceeds the ${Math.round((config.maxFileBytes / (1024 * 1024)) * 10) / 10} MB size limit.`,
           );
         }
+        const formOneTime = formData.get('oneTime');
+        if (typeof formOneTime === 'string' && !rawOneTime) {
+          rawOneTime = formOneTime;
+        }
+        const formTtl = formData.get('ttlHours');
+        if (typeof formTtl === 'string' && !rawTtlHours) {
+          rawTtlHours = formTtl;
+        }
         rawFilename = fileEntry.name || null;
         rawBytes = new Uint8Array(await fileEntry.arrayBuffer());
       } else {
@@ -292,6 +325,11 @@ export function createApp() {
         return jsonError(c, err.status, err.code, err.message);
       }
       return jsonError(c, 400, 'INVALID_REQUEST', 'Could not read the uploaded image payload.');
+    }
+
+    const accessOptions = parseUploadAccessOptions(rawOneTime, rawTtlHours);
+    if (!accessOptions.ok) {
+      return jsonError(c, 400, 'INVALID_REQUEST', accessOptions.message);
     }
 
     // Reject obviously spoofed/dangerous extensions before deep parsing
@@ -319,7 +357,8 @@ export function createApp() {
     const deleteTokenHash = await sha256Hex(deleteToken);
     const filename = sanitizeDisplayFilename(rawFilename, validated.mimeType);
     const createdAt = new Date();
-    const expiresAt = new Date(createdAt.getTime() + config.ttlSeconds * 1000);
+    const effectiveTtlSeconds = Math.min(accessOptions.ttlHours * 3600, config.ttlSeconds);
+    const expiresAt = new Date(createdAt.getTime() + effectiveTtlSeconds * 1000);
 
     try {
       await storeImage(c.env.IMAGES_BUCKET, {
@@ -332,6 +371,8 @@ export function createApp() {
         createdAt,
         expiresAt,
         deleteTokenHash,
+        oneTime: accessOptions.oneTime,
+        ttlHours: accessOptions.ttlHours,
       });
     } catch {
       return jsonError(
@@ -355,6 +396,8 @@ export function createApp() {
       expiresAt: expiresAt.toISOString(),
       deleteToken,
       metadataStripped: validated.metadataStripped,
+      oneTime: accessOptions.oneTime,
+      ttlHours: accessOptions.ttlHours,
     };
 
     return c.json(payload, 201);
@@ -465,7 +508,8 @@ export function createApp() {
   app.post('/api/v1/visit', () => new Response(null, { status: 204 }));
 
   // Direct image retrieval (GET & HEAD) — raw image bytes, no cookies/JS needed
-  const handleDirectImage = async (c: Context<{ Bindings: Env }>, isHead: boolean) => {
+  const handleDirectImage = async (c: Context<{ Bindings: Env }>) => {
+    const isHead = c.req.method.toUpperCase() === 'HEAD';
     const config = getRuntimeConfig(c.env);
     const isHttps = new URL(c.req.url).protocol === 'https:';
     const securityHeaders = buildSecurityHeaders('image', isHttps);
@@ -522,6 +566,7 @@ export function createApp() {
           'Content-Length': String(result.object.size),
           'Content-Disposition': `inline; filename="${safeHeaderFilename}"`,
           'X-Image-Expires-At': result.metadata.expiresAt,
+          'X-Image-One-Time': result.metadata.oneTime ? 'true' : 'false',
           'X-Image-Width': String(result.metadata.width),
           'X-Image-Height': String(result.metadata.height),
         },
@@ -554,6 +599,54 @@ export function createApp() {
     }
 
     const safeHeaderFilename = result.metadata.filename.replace(/[^A-Za-z0-9._-]/g, '_');
+
+    if (result.metadata.oneTime) {
+      // Buffer full payload before deleting so a failed read never consumes the link
+      let bodyBytes: ArrayBuffer;
+      try {
+        bodyBytes = await result.object.arrayBuffer();
+      } catch {
+        return new Response('Image storage temporarily unavailable', {
+          status: 503,
+          headers: {
+            ...securityHeaders,
+            'Content-Type': 'text/plain; charset=utf-8',
+          },
+        });
+      }
+
+      if (c.req.raw.signal?.aborted) {
+        return new Response(null, { status: 499, headers: securityHeaders });
+      }
+
+      if (!claimOneTimeIdInIsolate(id)) {
+        return new Response('This one-time image link has already been accessed or has expired.', {
+          status: 410,
+          headers: {
+            ...securityHeaders,
+            'Content-Type': 'text/plain; charset=utf-8',
+          },
+        });
+      }
+
+      await c.env.IMAGES_BUCKET.delete(imageObjectKey(id));
+
+      return new Response(bodyBytes, {
+        status: 200,
+        headers: {
+          ...securityHeaders,
+          'Content-Type': result.metadata.mimeType,
+          'Content-Length': String(bodyBytes.byteLength),
+          'Content-Disposition': `inline; filename="${safeHeaderFilename}"`,
+          'X-Image-Expires-At': result.metadata.expiresAt,
+          'X-Image-One-Time': 'true',
+          'X-Image-Consumed': 'true',
+          'X-Image-Width': String(result.metadata.width),
+          'X-Image-Height': String(result.metadata.height),
+        },
+      });
+    }
+
     return new Response(result.object.body, {
       status: 200,
       headers: {
@@ -562,14 +655,15 @@ export function createApp() {
         'Content-Length': String(result.object.size),
         'Content-Disposition': `inline; filename="${safeHeaderFilename}"`,
         'X-Image-Expires-At': result.metadata.expiresAt,
+        'X-Image-One-Time': 'false',
         'X-Image-Width': String(result.metadata.width),
         'X-Image-Height': String(result.metadata.height),
       },
     });
   };
 
-  app.get('/i/:id', (c) => handleDirectImage(c, false));
-  app.on('HEAD', '/i/:id', (c) => handleDirectImage(c, true));
+  app.on('HEAD', '/i/:id', (c) => handleDirectImage(c));
+  app.get('/i/:id', (c) => handleDirectImage(c));
 
   // Catch-all for unknown /i/* or /api/* paths (prevents SPA fallback from returning HTML for broken image URLs!)
   app.all('/i/*', (c) => {

@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react';
 import { useCopy } from '../hooks/useCopy';
-import { CheckIcon, ChevronDownIcon, CopyIcon, LinkIcon, TerminalIcon } from './Icons';
+import { AlertIcon, CheckIcon, ChevronDownIcon, CopyIcon, LinkIcon, TerminalIcon } from './Icons';
 
 interface OutputPanelProps {
   directUrl: string;
   promptText: string;
+  oneTime: boolean;
   hasCustomInstructions: boolean;
   disabled?: boolean;
   onAnnounce: (message: string) => void;
@@ -24,6 +25,7 @@ function isMacPlatform(): boolean {
 export function OutputPanel({
   directUrl,
   promptText,
+  oneTime,
   hasCustomInstructions,
   disabled = false,
   onAnnounce,
@@ -146,6 +148,17 @@ export function OutputPanel({
             )}
           </button>
         </div>
+
+        {oneTime ? (
+          <p className="mt-2.5 flex items-start gap-2 text-xs text-[var(--ink-secondary)]">
+            <AlertIcon className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--accent-ink)]" />
+            <span>
+              <strong className="font-medium text-[var(--ink-primary)]">One-time link:</strong>{' '}
+              Deletes permanently after its first download. Paste directly into your AI agent —
+              chat apps that generate link previews can consume it early.
+            </span>
+          </p>
+        ) : null}
       </div>
 
       {/* Borderless full-bleed Prompt Output Console */}

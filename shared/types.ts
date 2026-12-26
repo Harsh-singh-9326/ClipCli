@@ -1,4 +1,4 @@
-import type { SupportedMimeType } from './constants';
+import type { SupportedMimeType, TtlHours } from './constants';
 
 export type ApiErrorCode =
   | 'INVALID_FILE_TYPE'
@@ -11,6 +11,7 @@ export type ApiErrorCode =
   | 'STORAGE_LIMIT_REACHED'
   | 'NOT_FOUND'
   | 'IMAGE_EXPIRED'
+  | 'IMAGE_CONSUMED'
   | 'UNAUTHORIZED'
   | 'INVALID_REQUEST'
   | 'INTERNAL_ERROR';
@@ -21,6 +22,11 @@ export interface ApiErrorBody {
     message: string;
     retryAfterSeconds?: number;
   };
+}
+
+export interface UploadAccessOptions {
+  oneTime?: boolean;
+  ttlHours?: TtlHours;
 }
 
 export interface UploadResponse {
@@ -35,6 +41,8 @@ export interface UploadResponse {
   expiresAt: string;
   deleteToken: string;
   metadataStripped: boolean;
+  oneTime: boolean;
+  ttlHours: TtlHours;
 }
 
 export interface DeleteResponse {

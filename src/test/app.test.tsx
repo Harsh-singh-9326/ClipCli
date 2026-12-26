@@ -16,9 +16,10 @@ vi.mock('../lib/api', async () => {
   };
 });
 
-function mockUploadSuccess(): UploadResponse {
+function mockUploadSuccess(overrides?: Partial<UploadResponse>): UploadResponse {
   const origin = window.location.origin;
   const now = Date.now();
+  const ttlHours = overrides?.ttlHours ?? 5;
   return {
     id: 'AbCdEfGhIjKlMnOpQrStUvWxYz012345',
     url: `${origin}/i/AbCdEfGhIjKlMnOpQrStUvWxYz012345`,
@@ -28,15 +29,19 @@ function mockUploadSuccess(): UploadResponse {
     width: 1280,
     height: 720,
     createdAt: new Date(now).toISOString(),
-    expiresAt: new Date(now + 3600_000).toISOString(),
+    expiresAt: new Date(now + ttlHours * 3600_000).toISOString(),
     deleteToken: 'delete-token-1234567890abcdef1234567890',
     metadataStripped: true,
+    oneTime: true,
+    ttlHours,
+    ...overrides,
   };
 }
 
 describe('ClipCLI App workflow', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    window.sessionStorage.clear();
     Object.defineProperty(URL, 'createObjectURL', {
       writable: true,
       value: vi.fn(() => 'blob:mock-preview'),
@@ -56,9 +61,9 @@ describe('ClipCLI App workflow', () => {
     expect(screen.queryByText(/sign in|log in|create account/i)).not.toBeInTheDocument();
   });
 
-  it('uploads pasted screenshot automatically, updates prompt live, copies, and deletes', async () => {
+  it('stages pasted screenshot locally first, uploads on Quick upload with one-time default, updates prompt live, copies, and deletes', async () => {
     const user = userEvent.setup();
-    const mockRes = mockUploadSuccess();
+    const mockRes = mockUploadSuccess({ oneTime: true, ttlHours: 5 });
     vi.mocked(api.uploadImageFile).mockResolvedValueOnce(mockRes);
     vi.mocked(api.deleteUploadedImage).mockResolvedValueOnce({
       deleted: true,
@@ -84,15 +89,32 @@ describe('ClipCLI App workflow', () => {
     });
     fireEvent(window, pasteEvent);
 
+    // Local preview & editor stage opens WITHOUT uploading yet
+    const quickUploadBtn = await screen.findByRole('button', { name: /quick upload/i });
+    expect(api.uploadImageFile).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: /^one-time$/i })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(screen.getByText(/link previews can consume/i)).toBeInTheDocument();
+
+    // Clicking Quick upload uploads with one-time access enabled by default
+    await user.click(quickUploadBtn);
+
     await waitFor(() => {
       expect(screen.getByDisplayValue(mockRes.url)).toBeInTheDocument();
     });
+    expect(api.uploadImageFile).toHaveBeenCalledWith(
+      pngFile,
+      expect.objectContaining({ oneTime: true, ttlHours: 5 }),
+    );
 
-    // Default neutral prompt is displayed when instructions are empty
+    // Default neutral prompt is displayed with one-time guidance
     const promptPreview = screen.getByLabelText(/generated ai-ready prompt/i);
     expect(promptPreview.textContent).toContain(
       'Inspect the image, acknowledge that you have successfully inspected it',
     );
+    expect(promptPreview.textContent).toContain('one-time access URL');
 
     // Typing instructions updates the prompt dynamically on the client
     const textarea = screen.getByPlaceholderText(
@@ -120,22 +142,56 @@ describe('ClipCLI App workflow', () => {
     });
   });
 
+  it('allows disabling one-time access and selecting custom 2-hour expiration', async () => {
+    const user = userEvent.setup();
+    const mockRes = mockUploadSuccess({ oneTime: false, ttlHours: 2 });
+    vi.mocked(api.uploadImageFile).mockResolvedValueOnce(mockRes);
+
+    render(<App />);
+
+    const fileInput = screen.getByLabelText(/choose an image file to upload/i);
+    const pngFile = new File([createTestPng()], 'custom-ttl.png', { type: 'image/png' });
+    fireEvent.change(fileInput, { target: { files: [pngFile] } });
+
+    const customBtn = await screen.findByRole('button', { name: /custom expiry/i });
+    await user.click(customBtn);
+
+    const twoHourBtn = screen.getByRole('button', { name: /expire after 2 hours/i });
+    await user.click(twoHourBtn);
+    expect(twoHourBtn).toHaveAttribute('aria-pressed', 'true');
+
+    await user.click(screen.getByRole('button', { name: /quick upload/i }));
+
+    await waitFor(() => {
+      expect(screen.getByDisplayValue(mockRes.url)).toBeInTheDocument();
+    });
+    expect(api.uploadImageFile).toHaveBeenCalledWith(
+      pngFile,
+      expect.objectContaining({ oneTime: false, ttlHours: 2 }),
+    );
+    expect(screen.getByText(/2h timed/i)).toBeInTheDocument();
+  });
+
   it('preserves normal paste behavior inside the instructions textarea', async () => {
+    const user = userEvent.setup();
     const mockRes = mockUploadSuccess();
     vi.mocked(api.uploadImageFile).mockResolvedValueOnce(mockRes);
 
     render(<App />);
 
-    // First upload an image via file input
+    // First stage & upload an image via file input
     const fileInput = screen.getByLabelText(/choose an image file to upload/i);
     const pngFile = new File([createTestPng()], 'shot.png', { type: 'image/png' });
     fireEvent.change(fileInput, { target: { files: [pngFile] } });
+
+    const quickUploadBtn = await screen.findByRole('button', { name: /quick upload/i });
+    await user.click(quickUploadBtn);
 
     await waitFor(() => {
       expect(screen.getByDisplayValue(mockRes.url)).toBeInTheDocument();
     });
 
-    // Focus textarea and fire paste — must NOT trigger another upload
+    // Focus textarea and fire paste — must NOT trigger another upload or staging
     const textarea = screen.getByPlaceholderText(
       'What would you like your AI agent to do with this image?',
     );
@@ -168,6 +224,9 @@ describe('ClipCLI App workflow', () => {
     const fileInput = screen.getByLabelText(/choose an image file to upload/i);
     const pngFile = new File([createTestPng()], 'shot.png', { type: 'image/png' });
     fireEvent.change(fileInput, { target: { files: [pngFile] } });
+
+    const quickUploadBtn = await screen.findByRole('button', { name: /quick upload/i });
+    await user.click(quickUploadBtn);
 
     await waitFor(() => {
       expect(screen.getByRole('alert')).toHaveTextContent(/network error while uploading/i);

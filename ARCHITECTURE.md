@@ -59,10 +59,18 @@ Secondary Safety Net: R2 Object Lifecycle Rule (delete objects under images/ aft
   3. **Removes sensitive metadata automatically:** Losslessly strips EXIF (GPS, device info), XMP, IPTC, JPEG `COM` comments, and PNG `tEXt`/`zTXt`/`iTXt`/`eXIf`/`tIME` chunks.
   4. **Protects against decompression bombs:** Rejects images above `8192 × 8192` px or `32 megapixels` (`33,554,432` decoded pixels).
 
-### Decision 4: 100% Client-Side Prompt Generation
+### Decision 4: 100% Client-Side Prompt Generation & Local Browser Image Editing (v2.0)
 - Optional user instructions are combined with the trusted direct image URL purely inside the browser (`shared/prompt.ts`).
-- User prompts are never transmitted to, stored by, or logged on the backend.
+- The local image editor (`src/lib/image-editor.ts`, `src/components/ImageEditor.tsx`) runs crop, solid redaction, deterministic RGBA pixelation, separable 2-pass RGBA box blur, freehand drawing, arrows, and highlighting entirely on an in-browser HTML5 Canvas before upload. Only the final exported image is transmitted.
 - Zero LLM API calls, zero external AI provider keys, and instantaneous live updates while typing.
+
+### Decision 5: Atomic One-Time Access & Hybrid Caching Boundaries (v2.0)
+- **Production Origin (`server/src/`):** Uses PostgreSQL 18 row-level locking via `DELETE FROM images WHERE id = $1 AND one_time = TRUE AND expires_at > NOW() RETURNING ...` after reading the SSD file bytes into memory. This ensures:
+  1. Strictly one concurrent `GET /i/:id` wins under race conditions.
+  2. Failed disk reads or aborted connections never consume the link.
+  3. `HEAD /i/:id` only inspects metadata and never consumes the link.
+- **Cloudflare Worker + R2 Alternative (`worker/src/`):** Mirrors the full v2 API contract with an in-isolate synchronous claim guard (`claimedOneTimeIds`) and immediate `bucket.delete(key)` after buffering bytes. Note: R2 alone does not provide cross-PoP atomic GET-and-DELETE; for strict multi-region atomicity on pure Workers, add a Cloudflare Durable Object or use the PostgreSQL origin server (`server/src/`).
+- **Caching Boundary (`public/_headers` + `public/sw.js` + `functions/_proxy.ts`):** Static content-hashed `/assets/*` are cached for 1 year (`immutable`) and static guides use edge SWR (`max-age=3600, stale-while-revalidate=86400`), while `/i/*` and `/api/*` emit `Cache-Control: private, no-store, no-cache, must-revalidate, max-age=0`, `CDN-Cache-Control: no-store`, `Pragma: no-cache`, and `Expires: 0` and are explicitly bypassed by the versioned Service Worker (`clipcli-static-v2`).
 
 ---
 

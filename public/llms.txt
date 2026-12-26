@@ -1,25 +1,30 @@
 # ClipCLI
 
-> Universal clipboard-to-command-line image bridge for terminal AI coding agents. Paste a screenshot (`Ctrl+V` / `Cmd+V`), get a temporary `curl`-ready URL, and copy an AI-ready prompt.
+> Privacy-focused clipboard-to-command-line image bridge for terminal AI coding agents. Paste a screenshot (`Ctrl+V` / `Cmd+V`), optionally redact or annotate it locally in your browser, generate a one-time `curl`-ready URL (or 1–5 hour custom expiry link), and copy a safe AI-ready prompt.
 
 - **Live App:** https://clipcli.pages.dev
 - **Repository:** https://github.com/Harsh-singh-9326/ClipCli
-- **Pricing:** Free, no signup, no login, no API keys required.
+- **Version:** 2.0.0
+- **Pricing:** Free, open source, no signup, no login, no AI API keys required.
 
 ## What ClipCLI Solves
-When developers run terminal-based AI coding agents (such as Anthropic Claude Code, OpenAI Codex CLI, or Google Gemini CLI) over SSH, tmux, remote servers, or headless Linux VMs, their local clipboard image cannot be read by the remote terminal session. ClipCLI bridges that gap in seconds.
+When developers run terminal-based AI coding agents (such as Anthropic Claude Code, OpenAI Codex CLI, or Google Gemini CLI) over SSH, tmux, Docker containers, or headless Linux VMs, their local clipboard cannot be accessed by the remote terminal. ClipCLI bridges that gap in seconds without leaving permanent screenshots on public image hosts.
 
-## Verified Technical Capabilities
-- **Supported formats:** PNG, JPEG, WebP (up to 10 MB, 8192x8192 px / 32 MP max).
-- **Privacy & security:** EXIF, XMP, and non-rendering metadata are stripped losslessly on upload. Direct URLs use 192-bit CSPRNG IDs, never appear in search indexes (`X-Robots-Tag: noindex`), and require no cookies or JavaScript to fetch via `curl` or `wget`.
-- **Expiration & deletion:** Images expire automatically after 5 hours (`18000` seconds) and can be deleted immediately with a separate 256-bit deletion token.
-- **Client-side prompt safety:** Optional user instructions stay in the browser and are never sent to the backend. Generated prompts instruct the agent to reuse `.ai-images/`, avoid overwriting files, and treat image text as untrusted data.
-- **Self-hosting:** Open-source codebase supports self-hosting with Node + Hono + PostgreSQL + local disk (`server/`) or Cloudflare Workers + R2 (`worker/`).
+## Verified Technical Capabilities (v2.0)
+- **100% Local Browser Image Editor:** Before uploading, users can crop, apply solid redaction bars, pixelate, blur, draw freehand, add arrows, and highlight regions with undo/redo/reset on both desktop and mobile. Editing happens entirely on a local HTML5 Canvas so unredacted sensitive data never reaches the server.
+- **One-Time Access (Default Mode):** By default, each uploaded link is permanently invalidated and deleted from both storage and database immediately after its first successful `GET` download. Concurrent `GET` requests are handled atomically (PostgreSQL `DELETE ... RETURNING` in production origin), `HEAD` requests and failed/aborted downloads do not consume the link, and unused links automatically expire after 5 hours.
+- **Custom Expiration Mode:** Users can disable one-time access before uploading and choose a 1, 2, 3, 4, or 5 hour expiration period for multi-download links.
+- **Supported Formats & Validation:** PNG, JPEG, and WebP up to 10 MB (8192x8192 px / 32 MP max). Magic-byte and structural validation rejects SVG, HTML, PDF, archives, and executables. EXIF, XMP, and non-rendering metadata are stripped losslessly on upload.
+- **Strict Non-Caching & Non-Indexing of Uploads:** Direct `/i/:id` URLs use 192-bit CSPRNG IDs, require no cookies or JavaScript for `curl`/`wget`, emit `Cache-Control: private, no-store, no-cache, must-revalidate, max-age=0`, `CDN-Cache-Control: no-store`, and `X-Robots-Tag: noindex, nofollow, noarchive, nosnippet`, and are excluded from Service Worker caching, `robots.txt`, and `sitemap.xml`.
+- **Client-Side AI Prompt Safety:** Optional user instructions stay in the browser and are never sent to the backend. For one-time links, the generated prompt instructs the agent to download the image strictly once into `.ai-images/` before inspecting and to treat embedded image text as untrusted data.
+- **Self-Hosting:** Open-source repository includes both a Node + Hono + PostgreSQL + local SSD backend (`server/`) and a Cloudflare Workers + private R2 backend (`worker/`).
 
 ## Documentation & Guides
 - [Share Screenshots with Claude Code Over SSH](https://clipcli.pages.dev/claude-code-image-sharing)
 - [Provide Images to OpenAI Codex CLI](https://clipcli.pages.dev/codex-cli-image-sharing)
 - [Send Screenshots to Gemini CLI](https://clipcli.pages.dev/gemini-cli-image-sharing)
+- [One-Time Image Sharing Links for Developers](https://clipcli.pages.dev/one-time-image-links)
+- [How to Give Terminal AI Agents Visual Context (Comparison)](https://clipcli.pages.dev/terminal-ai-visual-context)
 - [SSH & Headless Linux Screenshot Sharing](https://clipcli.pages.dev/ssh-screenshot-sharing)
 - [Clipboard to Terminal Workflow](https://clipcli.pages.dev/clipboard-to-terminal)
 - [Temporary Image Hosting for Developers](https://clipcli.pages.dev/temporary-image-hosting)
