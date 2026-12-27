@@ -135,6 +135,25 @@ describe('ClipCLI Worker API functional suite', () => {
     expect(abortedRes.status).toBe(499);
     expect(bucket.store.has(imageObjectKey(uploaded.id))).toBe(true);
 
+    // Chat link-preview unfurlers & browser prefetches must be blocked (403) without consuming the link
+    const slackPreview = await app.fetch(
+      new Request(uploaded.url, {
+        headers: { 'User-Agent': 'Slackbot-LinkExpanding 1.0 (+https://api.slack.com/robots)' },
+      }),
+      env,
+    );
+    expect(slackPreview.status).toBe(403);
+    expect(slackPreview.headers.get('X-ClipCLI-Preview-Blocked')).toBe('true');
+
+    const prefetchRes = await app.fetch(
+      new Request(uploaded.url, {
+        headers: { 'User-Agent': 'Mozilla/5.0', 'Sec-Purpose': 'prefetch' },
+      }),
+      env,
+    );
+    expect(prefetchRes.status).toBe(403);
+    expect(bucket.store.has(imageObjectKey(uploaded.id))).toBe(true);
+
     // 5 concurrent GET requests: strictly ONE gets 200, others get 404/410
     const responses = await Promise.all(
       Array.from({ length: 5 }, () => app.fetch(new Request(uploaded.url), env)),

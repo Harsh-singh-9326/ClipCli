@@ -164,8 +164,9 @@ export function OutputPanel({
             <AlertIcon className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--accent-ink)]" />
             <span>
               <strong className="font-medium text-[var(--ink-primary)]">One-time link:</strong>{' '}
-              Deletes permanently after its first download. Paste directly into your AI agent —
-              chat apps that generate link previews can consume it early.
+              Deletes permanently after its first download. Common chat preview bots (Slack,
+              Discord, WhatsApp) are blocked automatically; avoid opening the link yourself before
+              your AI agent fetches it.
             </span>
           </p>
         ) : null}

@@ -24,6 +24,8 @@ import {
   generateSecureId,
   getClientIp,
   hasDisallowedExtension,
+  isLinkPreviewBot,
+  isPrefetchRequest,
   resolveCorsOrigin,
   sanitizeDisplayFilename,
   sha256Hex,
@@ -601,6 +603,22 @@ export function createApp() {
     const safeHeaderFilename = result.metadata.filename.replace(/[^A-Za-z0-9._-]/g, '_');
 
     if (result.metadata.oneTime) {
+      // Protect one-time links from automated link-preview unfurlers (Slack, Discord, WhatsApp, etc.) and browser prefetches
+      if (isLinkPreviewBot(c.req.header('User-Agent')) || isPrefetchRequest(c.req.raw)) {
+        return new Response(
+          'Link preview bots and speculative prefetches are blocked on one-time ClipCLI links.',
+          {
+            status: 403,
+            headers: {
+              ...securityHeaders,
+              'Content-Type': 'text/plain; charset=utf-8',
+              'X-Image-One-Time': 'true',
+              'X-ClipCLI-Preview-Blocked': 'true',
+            },
+          },
+        );
+      }
+
       // Buffer full payload before deleting so a failed read never consumes the link
       let bodyBytes: ArrayBuffer;
       try {

@@ -764,9 +764,9 @@ export function ImageEditor({
             <AlertIcon className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--accent-ink)]" />
             <p>
               <strong className="font-medium text-[var(--ink-primary)]">One-time access:</strong>{' '}
-              The link becomes permanently invalid after its first successful download. Paste it
-              directly into your terminal AI — chat apps that auto-fetch link previews can consume
-              the link early.
+              The link becomes permanently invalid after its first successful download. Common chat
+              preview bots (Slack, Discord, WhatsApp) are automatically blocked, though non-standard
+              link previews can consume the link early.
             </p>
           </div>
         ) : (

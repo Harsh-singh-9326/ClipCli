@@ -402,6 +402,22 @@ describe('ClipCLI Origin Server (PostgreSQL + SSD) security, expiration & recove
     expect(head1.headers.get('X-Image-One-Time')).toBe('true');
     expect(pool.rows.has(uploaded.id)).toBe(true);
 
+    // Link-preview bots (Slack, Discord, WhatsApp) and prefetches must NOT consume the one-time link
+    for (const ua of [
+      'Slackbot-LinkExpanding 1.0 (+https://api.slack.com/robots)',
+      'Mozilla/5.0 (compatible; Discordbot/2.0; +https://discordapp.com)',
+      'WhatsApp/2.23.20.0 A',
+    ]) {
+      const botRes = await app.fetch(
+        new Request(`https://origin.local/i/${uploaded.id}`, {
+          headers: { 'X-ClipCLI-Origin-Secret': TEST_SECRET, 'User-Agent': ua },
+        }),
+      );
+      expect(botRes.status).toBe(403);
+      expect(botRes.headers.get('X-ClipCLI-Preview-Blocked')).toBe('true');
+      expect(pool.rows.has(uploaded.id)).toBe(true);
+    }
+
     // Simulated disk read failure must NOT consume the DB record
     const originalRead = store.readImage.bind(store);
     store.readImage = async () => {

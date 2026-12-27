@@ -32,6 +32,8 @@ import {
   generateSecureId,
   hasDisallowedExtension,
   hashForOperationalLog,
+  isLinkPreviewBot,
+  isPrefetchRequest,
   resolveCorsOrigin,
   sanitizeDisplayFilename,
   sha256Hex,
@@ -778,6 +780,25 @@ export function createOriginApp(config: ServerConfig, deps: OriginAppDeps) {
           'X-Image-Height': String(row.height),
         },
       });
+    }
+
+    // Protect one-time links from automated link-preview unfurlers (Slack, Discord, WhatsApp, etc.) and browser prefetches
+    if (
+      row.one_time &&
+      (isLinkPreviewBot(c.req.header('User-Agent')) || isPrefetchRequest(c.req.raw))
+    ) {
+      return new Response(
+        'Link preview bots and speculative prefetches are blocked on one-time ClipCLI links.',
+        {
+          status: 403,
+          headers: {
+            ...securityHeaders,
+            'Content-Type': 'text/plain; charset=utf-8',
+            'X-Image-One-Time': 'true',
+            'X-ClipCLI-Preview-Blocked': 'true',
+          },
+        },
+      );
     }
 
     // Read image bytes BEFORE claiming a one-time link so a missing/corrupted disk read never consumes it

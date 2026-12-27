@@ -142,6 +142,31 @@ export function resolveCorsOrigin(
   return null;
 }
 
+const LINK_PREVIEW_BOT_PATTERN =
+  /slackbot|slack-imgproxy|discordbot|whatsapp|telegrambot|twitterbot|facebookexternalhit|facebot|meta-externalagent|linkedinbot|skypeuripreview|microsoftpreview|embedly|mattermost|viber|\bline\/|kakaotalk|pinterest|redditbot|snapchat|bitlybot|quora link preview|vkshare|googlebot|bingbot|applebot/i;
+
+/**
+ * Detects automated messaging/social link-preview unfurlers (e.g., Slackbot-LinkExpanding,
+ * Discordbot, WhatsApp, TelegramBot) so they cannot prematurely consume one-time image links.
+ */
+export function isLinkPreviewBot(userAgent: string | null | undefined): boolean {
+  if (!userAgent) return false;
+  return LINK_PREVIEW_BOT_PATTERN.test(userAgent);
+}
+
+/**
+ * Detects speculative browser/proxy prefetch requests that should not consume one-time links.
+ */
+export function isPrefetchRequest(request: Request): boolean {
+  const purpose = (
+    request.headers.get('Sec-Purpose') ??
+    request.headers.get('Purpose') ??
+    request.headers.get('X-Purpose') ??
+    ''
+  ).toLowerCase();
+  return purpose.includes('prefetch') || purpose.includes('preview') || purpose.includes('prerender');
+}
+
 export function buildSecurityHeaders(
   kind: 'api' | 'image' | 'html',
   isHttps: boolean,
