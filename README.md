@@ -69,6 +69,20 @@ npm run dev
 
 ---
 
+## Self-Hosting with Docker Compose (1 Command)
+
+Run ClipCLI completely privately inside your own VPC, homelab, or Tailscale network (includes frontend, local browser editor, Node/Hono API, PostgreSQL, atomic one-time links, and 5-minute cleanup):
+
+```bash
+git clone https://github.com/Harsh-singh-9326/ClipCli.git
+cd ClipCli
+POSTGRES_PASSWORD="pick-a-strong-password" PUBLIC_BASE_URL="http://localhost:8788" docker compose up -d
+```
+
+Open `http://localhost:8788` (or place behind Nginx/Caddy with HTTPS). See [https://clipcli.pages.dev/self-hosting](https://clipcli.pages.dev/self-hosting) for production reverse-proxy and Cloudflare Workers + R2 options.
+
+---
+
 ## Deploying to Cloudflare Production
 
 1. Authenticate Wrangler (or set `CLOUDFLARE_API_TOKEN` & `CLOUDFLARE_ACCOUNT_ID` in CI):

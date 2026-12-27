@@ -486,4 +486,33 @@ describe('ClipCLI Origin Server (PostgreSQL + SSD) security, expiration & recove
     expect(g1.status).toBe(200);
     expect(g2.status).toBe(200);
   });
+
+  it('supports standalone Docker mode (REQUIRE_ORIGIN_SECRET=false + STATIC_DIR) without path traversal', async () => {
+    const staticDir = await fs.mkdtemp(path.join(os.tmpdir(), 'clipcli-static-test-'));
+    try {
+      await fs.writeFile(path.join(staticDir, 'index.html'), '<h1>ClipCLI Self-Hosted</h1>');
+      const { app } = createOriginApp(
+        makeConfig({
+          requireOriginSecret: false,
+          staticDir,
+          publicBaseUrl: 'http://localhost:8788',
+        }),
+        { pool: pool as unknown as Pool, store },
+      );
+
+      const health = await app.fetch(new Request('http://localhost:8788/api/v1/health'));
+      expect(health.status).toBe(200);
+
+      const home = await app.fetch(new Request('http://localhost:8788/'));
+      expect(home.status).toBe(200);
+      expect(await home.text()).toContain('ClipCLI Self-Hosted');
+
+      // Path traversal must never escape staticDir
+      const traversal = await app.fetch(new Request('http://localhost:8788/../../etc/passwd'));
+      expect(traversal.status).toBe(200);
+      expect(await traversal.text()).toContain('ClipCLI Self-Hosted');
+    } finally {
+      await fs.rm(staticDir, { recursive: true, force: true });
+    }
+  });
 });

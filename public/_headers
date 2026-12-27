@@ -90,6 +90,9 @@
 /llms.txt
   Cache-Control: public, max-age=3600, stale-while-revalidate=86400
 
+/llms-full.txt
+  Cache-Control: public, max-age=3600, stale-while-revalidate=86400
+
 /api/*
   Cache-Control: private, no-store, no-cache, must-revalidate, max-age=0
   CDN-Cache-Control: no-store

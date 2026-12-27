@@ -316,15 +316,20 @@ const PAGES = [
     h1: 'Self-Hosting ClipCLI on Your Infrastructure',
     lead: 'Teams with strict internal-data policies can run ClipCLI entirely inside their own network using either the Node + PostgreSQL server or Cloudflare Workers + R2.',
     directAnswer:
-      'You can self-host ClipCLI using two built-in backends in the GitHub repository: (1) server/ — a Node + Hono + PostgreSQL + local SSD origin server with atomic PostgreSQL DELETE ... RETURNING one-time link guarantees, or (2) worker/ — a serverless Cloudflare Workers + private R2 deployment configured via wrangler.jsonc.',
+      'You can self-host ClipCLI in one command using Docker Compose (docker compose up -d), or deploy either built-in backend from the GitHub repository: (1) server/ — a Node + Hono + PostgreSQL + local SSD server with atomic PostgreSQL DELETE ... RETURNING one-time link guarantees, or (2) worker/ — a serverless Cloudflare Workers + private R2 deployment configured via wrangler.jsonc.',
     sections: [
       {
-        heading: 'Option 1: Node + Hono + PostgreSQL + Local SSD (Internal VPC)',
-        body: 'Ideal for teams running on a private VM or Tailscale network. Configure DATABASE_URL, STORAGE_DIR, ORIGIN_SECRET, and IMAGE_TTL_SECONDS, build with npm run build:server, and run dist/server/index.mjs behind Nginx or Caddy. PostgreSQL row-level locking guarantees strict atomic one-time link consumption.',
-        code: `git clone https://github.com/Harsh-singh-9326/ClipCli.git\ncd ClipCli && npm ci\nnpm run build:client && npm run build:server\n# Configure DATABASE_URL, ORIGIN_SECRET, PUBLIC_BASE_URL, IMAGE_TTL_SECONDS=18000\nnode dist/server/index.mjs`,
+        heading: 'Option 1: One-Command Docker Compose (Recommended for Teams & Tailscale/VPC)',
+        body: 'Includes the React frontend, local browser image editor, Node/Hono API, PostgreSQL 16 database, and automatic 5-minute cleanup sweeps in a single compose stack:',
+        code: `git clone https://github.com/Harsh-singh-9326/ClipCli.git\ncd ClipCli\nPUBLIC_BASE_URL=https://clipcli.internal.example docker compose up -d`,
       },
       {
-        heading: 'Option 2: Serverless Cloudflare Workers + Private R2',
+        heading: 'Option 2: Bare-Metal Node + Hono + PostgreSQL + Local SSD',
+        body: 'Ideal for teams running on a private VM behind Nginx or Caddy. Configure DATABASE_URL, STORAGE_DIR, ORIGIN_SECRET (or REQUIRE_ORIGIN_SECRET=false + STATIC_DIR=dist/client), and IMAGE_TTL_SECONDS:',
+        code: `npm ci && npm run build:client && npm run build:server\nREQUIRE_ORIGIN_SECRET=false STATIC_DIR=dist/client node dist/server/index.mjs`,
+      },
+      {
+        heading: 'Option 3: Serverless Cloudflare Workers + Private R2',
         body: 'Deploy the entire frontend and API on a single Cloudflare Worker with private R2 storage and zero external database:',
         code: `npx wrangler r2 bucket create clipcli-images-prod\nnpm run deploy:prod`,
       },
@@ -683,6 +688,51 @@ function renderPage(page) {
 `;
 }
 
+function buildLlmsFullText() {
+  const lines = [
+    '# ClipCLI — Complete Technical Documentation & SSH Screenshot Reference (llms-full.txt)',
+    '',
+    `> Live App: ${BASE_URL}`,
+    '> GitHub: https://github.com/Harsh-singh-9326/ClipCli',
+    '> Version: 2.0.0 · Pricing: Free & Open Source · Zero signup, zero login, zero AI API keys',
+    '',
+    'ClipCLI is a privacy-focused clipboard-to-SSH screenshot bridge for developers using terminal AI coding agents (Anthropic Claude Code, OpenAI Codex CLI, Google Gemini CLI) over SSH, tmux, Docker containers, or headless Linux VMs.',
+    '',
+  ];
+
+  for (const page of PAGES) {
+    lines.push(`---`, '', `## ${page.h1}`, `URL: ${BASE_URL}/${page.slug}`, '', `**Direct Answer:** ${page.directAnswer}`, '');
+    for (const sec of page.sections) {
+      lines.push(`### ${sec.heading}`);
+      if (sec.body) lines.push(sec.body, '');
+      if (sec.steps) {
+        sec.steps.forEach((step, idx) => lines.push(`${idx + 1}. ${step}`));
+        lines.push('');
+      }
+      if (sec.table) {
+        lines.push(`| ${sec.table.headers.join(' | ')} |`);
+        lines.push(`| ${sec.table.headers.map(() => '---').join(' | ')} |`);
+        for (const row of sec.table.rows) {
+          lines.push(`| ${row.join(' | ')} |`);
+        }
+        lines.push('');
+      }
+      if (sec.code) {
+        lines.push('```', sec.code, '```', '');
+      }
+    }
+    if (page.faqs.length > 0) {
+      lines.push('### FAQ');
+      for (const f of page.faqs) {
+        lines.push(`- **Q: ${f.q}**`, `  A: ${f.a}`);
+      }
+      lines.push('');
+    }
+  }
+
+  return lines.join('\n');
+}
+
 function main() {
   if (!fs.existsSync(OUT_DIR)) {
     console.error('dist/client does not exist. Run vite build first.');
@@ -692,7 +742,8 @@ function main() {
   for (const page of PAGES) {
     fs.writeFileSync(path.join(OUT_DIR, `${page.slug}.html`), renderPage(page), 'utf8');
   }
-  console.log(`Generated ${PAGES.length} pre-rendered SEO/AEO pages in dist/client/`);
+  fs.writeFileSync(path.join(OUT_DIR, 'llms-full.txt'), buildLlmsFullText(), 'utf8');
+  console.log(`Generated ${PAGES.length} pre-rendered SEO/AEO pages + llms-full.txt in dist/client/`);
 }
 
 main();

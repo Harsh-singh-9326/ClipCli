@@ -1,6 +1,8 @@
 import { serve } from '@hono/node-server';
 import { Hono, type Context } from 'hono';
+import fs from 'node:fs/promises';
 import type { Server as HttpServer } from 'node:http';
+import path from 'node:path';
 import type { Pool } from 'pg';
 import {
   APP_VERSION,
@@ -58,6 +60,8 @@ export interface ServerConfig {
   databaseUrl: string;
   storageDir: string;
   originSecret: string;
+  requireOriginSecret?: boolean;
+  staticDir?: string;
   publicBaseUrl: string;
   allowedOrigins: string[];
   uploadsEnabled: boolean;
@@ -70,6 +74,19 @@ export interface ServerConfig {
   abuseLogSalt: string;
 }
 
+const STATIC_MIME_MAP: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.ico': 'image/x-icon',
+  '.json': 'application/json; charset=utf-8',
+  '.webmanifest': 'application/manifest+json; charset=utf-8',
+  '.txt': 'text/plain; charset=utf-8',
+  '.xml': 'application/xml; charset=utf-8',
+};
+
 function parseIntEnv(value: string | undefined, fallback: number): number {
   if (!value) return fallback;
   const n = Number.parseInt(value, 10);
@@ -81,8 +98,10 @@ function loadConfig(): ServerConfig {
   if (!databaseUrl) {
     throw new Error('DATABASE_URL environment variable is required.');
   }
-  const originSecret = process.env.ORIGIN_SECRET?.trim();
-  if (!originSecret || originSecret.length < 32) {
+  const requireOriginSecret =
+    (process.env.REQUIRE_ORIGIN_SECRET ?? 'true').toLowerCase() !== 'false';
+  const originSecret = process.env.ORIGIN_SECRET?.trim() ?? '';
+  if (requireOriginSecret && originSecret.length < 32) {
     throw new Error('ORIGIN_SECRET environment variable (>= 32 chars) is required.');
   }
 
@@ -93,6 +112,8 @@ function loadConfig(): ServerConfig {
     databaseUrl,
     storageDir: process.env.STORAGE_DIR?.trim() || '/var/lib/clipcli/images',
     originSecret,
+    requireOriginSecret,
+    staticDir: process.env.STATIC_DIR?.trim() || undefined,
     publicBaseUrl: (process.env.PUBLIC_BASE_URL?.trim() || 'https://clipcli.pages.dev').replace(
       /\/+$/,
       '',
@@ -262,8 +283,11 @@ export function createOriginApp(config: ServerConfig, deps: OriginAppDeps) {
     }
   });
 
-  // Strict origin-secret authentication on all proxied API and image routes
+  // Strict origin-secret authentication on proxied API and image routes (optional in standalone Docker mode)
   app.use('*', async (c, next) => {
+    if (config.requireOriginSecret === false) {
+      return next();
+    }
     if (c.req.path === '/internal/healthz' || c.req.path === '/internal/stats') {
       return next();
     }
@@ -833,6 +857,51 @@ export function createOriginApp(config: ServerConfig, deps: OriginAppDeps) {
   });
 
   app.all('/api/*', (c) => jsonError(c, 404, 'NOT_FOUND', 'API endpoint not found.'));
+
+  // Optional static frontend serving for standalone self-hosted Docker deployments (STATIC_DIR)
+  const resolvedStaticRoot = config.staticDir ? path.resolve(config.staticDir) : null;
+  app.get('*', async (c) => {
+    if (!resolvedStaticRoot) {
+      return c.text('Not found', 404);
+    }
+
+    const reqPath = c.req.path === '/' ? '/index.html' : c.req.path;
+    const candidates = reqPath.endsWith('.html')
+      ? [reqPath]
+      : [reqPath, `${reqPath}.html`, '/index.html'];
+
+    for (const rel of candidates) {
+      const safeRel = rel.replace(/^\/+/, '');
+      const fullPath = path.resolve(resolvedStaticRoot, safeRel);
+      if (fullPath !== resolvedStaticRoot && !fullPath.startsWith(`${resolvedStaticRoot}${path.sep}`)) {
+        continue;
+      }
+      try {
+        const stat = await fs.stat(fullPath);
+        if (!stat.isFile()) continue;
+        const body = await fs.readFile(fullPath);
+        const ext = path.extname(fullPath).toLowerCase();
+        const contentType = STATIC_MIME_MAP[ext] ?? 'application/octet-stream';
+        const isHttps = new URL(c.req.url).protocol === 'https:';
+        const headers: Record<string, string> = {
+          'Content-Type': contentType,
+          'Content-Length': String(body.byteLength),
+          ...(ext === '.html' ? buildSecurityHeaders('html', isHttps) : {}),
+          'Cache-Control': reqPath.startsWith('/assets/')
+            ? 'public, max-age=31536000, immutable'
+            : ext === '.html'
+              ? 'public, max-age=300'
+              : 'public, max-age=86400',
+        };
+        return new Response(new Uint8Array(body), { status: 200, headers });
+      } catch {
+        // Try next candidate
+      }
+    }
+
+    return c.text('Not found', 404);
+  });
+
   app.all('*', (c) => c.text('Not found', 404));
 
   return { app, runCleanup };

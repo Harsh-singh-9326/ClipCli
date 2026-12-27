@@ -3,6 +3,7 @@
 > Privacy-focused clipboard-to-command-line image bridge for terminal AI coding agents. Paste a screenshot (`Ctrl+V` / `Cmd+V`), optionally redact or annotate it locally in your browser, generate a one-time `curl`-ready URL (or 1–5 hour custom expiry link), and copy a safe AI-ready prompt.
 
 - **Live App:** https://clipcli.pages.dev
+- **Full Technical Reference (Markdown):** https://clipcli.pages.dev/llms-full.txt
 - **Repository:** https://github.com/Harsh-singh-9326/ClipCli
 - **Version:** 2.0.0
 - **Pricing:** Free, open source, no signup, no login, no AI API keys required.
@@ -17,7 +18,7 @@ When developers run terminal-based AI coding agents (such as Anthropic Claude Co
 - **Supported Formats & Validation:** PNG, JPEG, and WebP up to 10 MB (8192x8192 px / 32 MP max). Magic-byte and structural validation rejects SVG, HTML, PDF, archives, and executables. EXIF, XMP, and non-rendering metadata are stripped losslessly on upload.
 - **Strict Non-Caching & Non-Indexing of Uploads:** Direct `/i/:id` URLs use 192-bit CSPRNG IDs, require no cookies or JavaScript for `curl`/`wget`, emit `Cache-Control: private, no-store, no-cache, must-revalidate, max-age=0`, `CDN-Cache-Control: no-store`, and `X-Robots-Tag: noindex, nofollow, noarchive, nosnippet`, and are excluded from Service Worker caching, `robots.txt`, and `sitemap.xml`.
 - **Client-Side AI Prompt Safety:** Optional user instructions stay in the browser and are never sent to the backend. For one-time links, the generated prompt instructs the agent to download the image strictly once into `.ai-images/` before inspecting and to treat embedded image text as untrusted data.
-- **Self-Hosting:** Open-source repository includes both a Node + Hono + PostgreSQL + local SSD backend (`server/`) and a Cloudflare Workers + private R2 backend (`worker/`).
+- **Self-Hosting:** One-command Docker Compose (`docker compose up -d`) with PostgreSQL + Node/Hono (`server/`), or serverless Cloudflare Workers + private R2 (`worker/`).
 
 ## Documentation & Guides
 - [Share Screenshots with Claude Code Over SSH](https://clipcli.pages.dev/claude-code-image-sharing)

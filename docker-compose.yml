@@ -1,0 +1,47 @@
+# Self-host ClipCLI privately inside your VPC, homelab, or Tailscale network:
+#   docker compose up -d
+# Then open http://localhost:8788 (or put behind Caddy/Nginx with HTTPS).
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: clipcli
+      POSTGRES_USER: clipcli
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me-clipcli-password}
+    volumes:
+      - clipcli_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U clipcli -d clipcli"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  clipcli:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "${CLIPCLI_PORT:-8788}:8788"
+    environment:
+      HOST: "0.0.0.0"
+      PORT: "8788"
+      ENVIRONMENT: "production"
+      REQUIRE_ORIGIN_SECRET: "false"
+      STATIC_DIR: "/app/dist/client"
+      STORAGE_DIR: "/data/images"
+      DATABASE_URL: "postgresql://clipcli:${POSTGRES_PASSWORD:-change-me-clipcli-password}@postgres:5432/clipcli"
+      PUBLIC_BASE_URL: "${PUBLIC_BASE_URL:-http://localhost:8788}"
+      ALLOWED_ORIGINS: "${ALLOWED_ORIGINS:-http://localhost:8788}"
+      IMAGE_TTL_SECONDS: "${IMAGE_TTL_SECONDS:-18000}"
+      MAX_FILE_BYTES: "${MAX_FILE_BYTES:-10485760}"
+      UPLOADS_ENABLED: "true"
+    volumes:
+      - clipcli_images:/data/images
+
+volumes:
+  clipcli_pgdata:
+  clipcli_images:
