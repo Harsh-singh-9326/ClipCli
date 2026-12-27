@@ -206,18 +206,27 @@ const PAGES = [
   },
   {
     slug: 'ssh-screenshot-sharing',
-    title: 'Share Screenshots Over SSH & Headless Linux Servers | ClipCLI',
+    title: 'How to Put an Image in SSH & Share Screenshots Over SSH | ClipCLI',
     description:
-      'How to transfer local screenshots to remote SSH terminals, tmux sessions, and headless Linux VMs without scp, sftp, or account logins.',
+      'How to put an image into an SSH terminal, paste screenshots over SSH, and share visual context with remote Linux VMs or AI coding agents using ClipCLI, scp, or curl.',
     eyebrow: 'GUIDE / SSH & LINUX',
-    h1: 'Share Screenshots Over SSH & Headless Linux Servers',
-    lead: 'Stop fighting with scp, base64 strings, or public image hosts that wrap images in HTML pages. ClipCLI gives your remote terminal raw image bytes over HTTPS.',
+    h1: 'How to Put an Image in SSH & Share Screenshots on Remote Linux',
+    lead: 'Need to send a local screenshot to a remote SSH terminal, tmux session, or AI coding agent? Here are the fastest ways to put an image onto a remote server over SSH.',
     directAnswer:
-      'To share a screenshot with a remote SSH session or headless Linux server, paste the image at clipcli.pages.dev, redact any sensitive lines locally, upload to get a one-time /i/:id URL, and fetch the raw PNG/JPEG/WebP bytes on the remote host using curl -fsSL or wget without cookies or JavaScript.',
+      'To put an image into an SSH session quickly without scp or account logins: (1) open https://clipcli.pages.dev and press Ctrl+V / Cmd+V to paste your screenshot (optionally crop or redact secrets locally), (2) click Quick upload to generate a one-time curl-ready URL, and (3) run curl -fsSL "<url>" -o .ai-images/shot.png on your remote SSH server—or paste the generated prompt directly into Claude Code, Codex CLI, or Gemini CLI.',
     sections: [
       {
+        heading: '4 Ways to Put an Image in an SSH Terminal',
+        steps: [
+          'ClipCLI (fastest for clipboard screenshots & AI agents, zero setup): Paste with Ctrl+V at https://clipcli.pages.dev, optionally redact secrets locally in your browser, generate a one-time direct HTTPS URL, and download it on the remote host via curl or paste the prompt into Claude Code / Codex CLI / Gemini CLI.',
+          'scp (best for existing local files when you have direct SSH access): Run scp ./screenshot.png user@remote-host:/path/to/project/.ai-images/ from a second local terminal window.',
+          'rsync over SSH (best for batch folders or flaky networks): Run rsync -avz ./screenshots/ user@remote-host:/path/to/project/.ai-images/.',
+          'Base64 over clipboard (tiny files only): Encode locally with base64 and decode remotely—avoid for normal screenshots because it bloats terminal scrollback and AI context windows.',
+        ],
+      },
+      {
         heading: 'Why Generic Image Hosts Break Terminal Workflows',
-        body: 'Most image-sharing websites return an HTML viewer page instead of raw image bytes, require login cookies, or leave screenshots indexed forever. ClipCLI returns raw validated bytes with Content-Type: image/png (or jpeg/webp), Cache-Control: private, no-store, CDN-Cache-Control: no-store, and X-Robots-Tag: noindex.',
+        body: 'Most image-sharing websites return an HTML viewer page instead of raw image bytes, require login cookies, or leave screenshots indexed forever. ClipCLI returns raw validated bytes with Content-Type: image/png (or jpeg/webp), one-time burn-after-download deletion by default (or 1–5h custom expiry), Cache-Control: private, no-store, CDN-Cache-Control: no-store, and X-Robots-Tag: noindex.',
       },
       {
         heading: 'Terminal Verification with curl & wget',
@@ -227,11 +236,15 @@ const PAGES = [
     ],
     faqs: [
       {
+        q: 'How do I paste a screenshot from my local clipboard into a remote SSH session?',
+        a: 'Remote SSH shells cannot read your local OS image clipboard directly. Paste the screenshot at https://clipcli.pages.dev (zero signup), copy the one-time URL or AI prompt, and fetch it on the remote machine with curl or pass the prompt to your terminal AI coding agent.',
+      },
+      {
         q: 'Can search engines index images I share over SSH?',
         a: 'No. All /i/:id endpoints send X-Robots-Tag: noindex, nofollow, noarchive, nosnippet and are disallowed in robots.txt and excluded from sitemap.xml.',
       },
     ],
-    related: ['one-time-image-links', 'clipboard-to-terminal', 'self-hosting'],
+    related: ['one-time-image-links', 'terminal-ai-visual-context', 'claude-code-image-sharing'],
   },
   {
     slug: 'clipboard-to-terminal',

@@ -1,9 +1,11 @@
-# ClipCLI
+# ClipCLI — Clipboard-to-SSH Screenshot Bridge for AI Coding Agents
 
-**From clipboard to command line.**  
-*Paste an image. Copy a prompt. Let your AI see.*
+**Live App:** [https://clipcli.pages.dev](https://clipcli.pages.dev) · **From clipboard to command line.**  
+*Paste an image. Redact locally. Copy a one-time curl URL or AI prompt. Let your terminal AI see.*
 
-ClipCLI is a lightweight, zero-signup web utility that bridges your local clipboard and terminal-based AI coding agents (such as Codex CLI, Claude Code, Gemini CLI, and other vision-capable agents)—especially when working over SSH, tmux, remote servers, or virtual machines.
+**ClipCLI** (`clipcli.pages.dev`) is a free, open-source, zero-signup web utility for **putting local screenshots into remote SSH sessions, tmux panes, Docker containers, and terminal AI coding agents** such as **Claude Code**, **OpenAI Codex CLI**, and **Google Gemini CLI**.
+
+> **Quick SSH example:** Paste a screenshot at `https://clipcli.pages.dev` (`Ctrl+V` / `⌘+V`), optionally redact or crop locally in your browser, get a one-time `curl`-ready link, and either run `curl -fsSL "<url>" -o .ai-images/shot.png` on your remote host or paste the generated AI prompt straight into your terminal agent.
 
 ---
 
