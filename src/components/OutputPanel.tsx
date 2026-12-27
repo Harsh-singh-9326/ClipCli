@@ -51,7 +51,12 @@ export function OutputPanel({
     const ok = await urlCopy.copy(directUrl);
     if (ok) {
       onAnnounce('Direct image URL copied to clipboard.');
-      onNotify('success', 'Direct image URL copied to clipboard.');
+      onNotify(
+        'success',
+        hasCustomInstructions
+          ? 'Image URL copied (URL only — click "Copy AI prompt" to include your typed instructions).'
+          : 'Direct image URL copied to clipboard.',
+      );
     } else {
       onAnnounce('Clipboard copy failed. Select the image URL manually and press Ctrl+C.');
       onNotify('warning', 'Clipboard blocked — select the URL below and copy manually.');

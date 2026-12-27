@@ -2,8 +2,8 @@
 // Caches ONLY static shell and content-hashed build assets.
 // Strictly bypasses /api/* and /i/* so temporary and one-time images are NEVER cached.
 
-const CACHE_VERSION = 'clipcli-static-v2';
-const PRECACHE_URLS = ['/favicon.svg'];
+const CACHE_VERSION = 'clipcli-static-v3';
+const PRECACHE_URLS = ['/favicon.svg', '/favicon.ico', '/icon-192.png'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(

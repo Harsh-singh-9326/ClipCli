@@ -437,8 +437,21 @@ function renderPage(page) {
         '@id': `${BASE_URL}/#organization`,
         name: 'ClipCLI',
         url: `${BASE_URL}/`,
-        logo: `${BASE_URL}/favicon.svg`,
+        logo: {
+          '@type': 'ImageObject',
+          url: `${BASE_URL}/icon-512.png`,
+          width: 512,
+          height: 512,
+        },
         sameAs: ['https://github.com/Harsh-singh-9326/ClipCli'],
+      },
+      {
+        '@type': 'WebSite',
+        '@id': `${BASE_URL}/#website`,
+        url: `${BASE_URL}/`,
+        name: 'ClipCLI',
+        alternateName: ['ClipCLI App', 'clipcli.pages.dev'],
+        publisher: { '@id': `${BASE_URL}/#organization` },
       },
       {
         '@type': 'BreadcrumbList',
@@ -513,10 +526,18 @@ function renderPage(page) {
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="google-site-verification" content="${GSC_TOKEN}" />
   <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
+  <meta name="application-name" content="ClipCLI" />
+  <meta name="apple-mobile-web-app-title" content="ClipCLI" />
   <title>${escapeHtml(page.title)}</title>
   <meta name="description" content="${escapeHtml(page.description)}" />
   <link rel="canonical" href="${canonicalUrl}" />
+  <link rel="icon" href="/favicon.ico" sizes="any" />
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png" />
+  <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+  <link rel="manifest" href="/manifest.webmanifest" />
   <meta name="theme-color" content="#111110" media="(prefers-color-scheme: dark)" />
   <meta name="theme-color" content="#f5f4f0" media="(prefers-color-scheme: light)" />
   <meta property="og:type" content="article" />

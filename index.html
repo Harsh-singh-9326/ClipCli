@@ -8,6 +8,8 @@
       content="0jrNEMBTr_QRcVkt_KD31XevSlpPlSrkOWGm0eAsbhA"
     />
     <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
+    <meta name="application-name" content="ClipCLI" />
+    <meta name="apple-mobile-web-app-title" content="ClipCLI" />
     <title>ClipCLI — Share Screenshots with AI Coding Agents Over SSH</title>
     <meta
       name="description"
@@ -18,7 +20,13 @@
       content="share screenshots with Claude Code, paste images into Codex CLI, share images over SSH, screenshot sharing for terminal AI agents, temporary image hosting for developers, share screenshots with Gemini CLI, one-time image sharing links, screenshot sharing without signup, privacy-focused screenshot sharing, how to send images to AI coding agents"
     />
     <link rel="canonical" href="https://clipcli.pages.dev/" />
+    <link rel="icon" href="/favicon.ico" sizes="any" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png" />
+    <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
     <meta name="theme-color" content="#111110" media="(prefers-color-scheme: dark)" />
     <meta name="theme-color" content="#f5f4f0" media="(prefers-color-scheme: light)" />
 
@@ -63,7 +71,13 @@
             "@id": "https://clipcli.pages.dev/#organization",
             "name": "ClipCLI",
             "url": "https://clipcli.pages.dev/",
-            "logo": "https://clipcli.pages.dev/favicon.svg",
+            "logo": {
+              "@type": "ImageObject",
+              "url": "https://clipcli.pages.dev/icon-512.png",
+              "width": 512,
+              "height": 512
+            },
+            "image": "https://clipcli.pages.dev/icon-512.png",
             "description": "Independent open-source developer utility for sharing screenshots and visual context with terminal-based AI coding agents over SSH.",
             "sameAs": [
               "https://github.com/Harsh-singh-9326/ClipCli"
@@ -74,6 +88,7 @@
             "@id": "https://clipcli.pages.dev/#website",
             "url": "https://clipcli.pages.dev/",
             "name": "ClipCLI",
+            "alternateName": ["ClipCLI App", "clipcli.pages.dev"],
             "description": "Universal clipboard-to-command-line image bridge for terminal AI coding agents.",
             "publisher": {
               "@id": "https://clipcli.pages.dev/#organization"
