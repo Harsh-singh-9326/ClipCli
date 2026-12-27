@@ -5,12 +5,15 @@ import {
   type TtlHours,
 } from '../../shared/constants';
 import {
+  applyCropHandleDrag,
   createEditorHistory,
+  cropHandleCursor,
   drawArrow,
   drawFreehandPath,
   EDITOR_COLORS,
   exportCanvasToFile,
   getActiveOperations,
+  hitTestCropHandle,
   normalizeRect,
   pushEditorOperation,
   redoEditorHistory,
@@ -18,6 +21,7 @@ import {
   resetEditorHistory,
   resolveToolScale,
   undoEditorHistory,
+  type CropHandle,
   type EditorHistoryState,
   type EditorStrokeSize,
   type EditorTool,
@@ -112,6 +116,7 @@ export function ImageEditor({
   const [strokeSize, setStrokeSize] = useState<EditorStrokeSize>('md');
   const [history, setHistory] = useState<EditorHistoryState>(() => createEditorHistory());
   const [pendingCrop, setPendingCrop] = useState<Rect | null>(null);
+  const [cropCursor, setCropCursor] = useState<string>('crosshair');
   const [isExporting, setIsExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
 
@@ -119,6 +124,9 @@ export function ImageEditor({
   const isDrawingRef = useRef(false);
   const pointerStartRef = useRef<Point | null>(null);
   const pointerCurrentRef = useRef<Point | null>(null);
+  const activeCropHandleRef = useRef<CropHandle | null>(null);
+  const initialCropRef = useRef<Rect | null>(null);
+  const liveCropRectRef = useRef<Rect | null>(null);
   const freehandPointsRef = useRef<Point[]>([]);
 
   const isMac = useMemo(() => isMacPlatform(), []);
@@ -188,6 +196,35 @@ export function ImageEditor({
           ctx.moveTo(cropRect.x, gy);
           ctx.lineTo(cropRect.x + cropRect.width, gy);
           ctx.stroke();
+        }
+
+        // Draw crisp 8-point resize handles (4 corners + 4 edge midpoints)
+        const handleSize = Math.max(8, Math.round(Math.min(dims.width, dims.height) / 55));
+        const half = handleSize / 2;
+        const left = cropRect.x;
+        const right = cropRect.x + cropRect.width;
+        const top = cropRect.y;
+        const bottom = cropRect.y + cropRect.height;
+        const midX = cropRect.x + cropRect.width / 2;
+        const midY = cropRect.y + cropRect.height / 2;
+
+        const handlePoints: Point[] = [
+          { x: left, y: top },
+          { x: midX, y: top },
+          { x: right, y: top },
+          { x: right, y: midY },
+          { x: right, y: bottom },
+          { x: midX, y: bottom },
+          { x: left, y: bottom },
+          { x: left, y: midY },
+        ];
+
+        ctx.fillStyle = '#ffffff';
+        ctx.strokeStyle = '#c43c14';
+        ctx.lineWidth = Math.max(1.5, borderWidth * 0.9);
+        for (const hp of handlePoints) {
+          ctx.fillRect(hp.x - half, hp.y - half, handleSize, handleSize);
+          ctx.strokeRect(hp.x - half, hp.y - half, handleSize, handleSize);
         }
         ctx.restore();
       }
@@ -272,6 +309,15 @@ export function ImageEditor({
     };
   };
 
+  const getCropHitRadius = (): number => {
+    const canvas = canvasRef.current;
+    if (!canvas) return 18;
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width <= 0) return 18;
+    // Keep ~18 CSS pixels of hit radius regardless of image resolution (comfortable on mouse & touch)
+    return Math.max(12, Math.round((canvas.width / rect.width) * 18));
+  };
+
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (!imageLoaded || isExporting) return;
     const pt = toCanvasPoint(e);
@@ -284,7 +330,21 @@ export function ImageEditor({
     setExportError(null);
 
     if (activeTool === 'crop') {
+      if (pendingCrop) {
+        const hit = hitTestCropHandle(pt, pendingCrop, getCropHitRadius());
+        if (hit) {
+          activeCropHandleRef.current = hit;
+          initialCropRef.current = pendingCrop;
+          liveCropRectRef.current = pendingCrop;
+          setCropCursor(cropHandleCursor(hit));
+          return;
+        }
+      }
+      activeCropHandleRef.current = null;
+      initialCropRef.current = null;
+      liveCropRectRef.current = null;
       setPendingCrop(null);
+      setCropCursor('crosshair');
     } else if (activeTool === 'draw' || activeTool === 'highlight') {
       freehandPointsRef.current = [pt];
       drawCanvas({ freehand: freehandPointsRef.current });
@@ -292,16 +352,41 @@ export function ImageEditor({
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (!isDrawingRef.current || !pointerStartRef.current) return;
     const canvas = canvasRef.current;
     const pt = toCanvasPoint(e);
     if (!canvas || !pt) return;
 
+    // Hover cursor feedback for crop resize/move handles when not dragging
+    if (!isDrawingRef.current) {
+      if (activeTool === 'crop' && pendingCrop) {
+        const hoverHandle = hitTestCropHandle(pt, pendingCrop, getCropHitRadius());
+        const nextCursor = cropHandleCursor(hoverHandle);
+        setCropCursor((prev) => (prev === nextCursor ? prev : nextCursor));
+      } else {
+        setCropCursor((prev) => (prev === 'crosshair' ? prev : 'crosshair'));
+      }
+      return;
+    }
+
+    if (!pointerStartRef.current) return;
     pointerCurrentRef.current = pt;
 
     if (activeTool === 'crop') {
-      const rect = normalizeRect(pointerStartRef.current, pt, canvas.width, canvas.height);
-      drawCanvas({ cropRect: rect });
+      if (activeCropHandleRef.current && initialCropRef.current) {
+        const resized = applyCropHandleDrag(
+          initialCropRef.current,
+          activeCropHandleRef.current,
+          { x: pt.x - pointerStartRef.current.x, y: pt.y - pointerStartRef.current.y },
+          canvas.width,
+          canvas.height,
+        );
+        liveCropRectRef.current = resized;
+        drawCanvas({ cropRect: resized });
+      } else {
+        const rect = normalizeRect(pointerStartRef.current, pt, canvas.width, canvas.height);
+        liveCropRectRef.current = rect;
+        drawCanvas({ cropRect: rect });
+      }
     } else if (activeTool === 'redact' || activeTool === 'pixelate' || activeTool === 'blur') {
       const rect = normalizeRect(pointerStartRef.current, pt, canvas.width, canvas.height);
       drawCanvas({ draftRect: rect });
@@ -327,15 +412,23 @@ export function ImageEditor({
     const canvas = canvasRef.current;
     const start = pointerStartRef.current;
     const end = pointerCurrentRef.current ?? start;
+    const activeHandle = activeCropHandleRef.current;
+    const liveCrop = liveCropRectRef.current;
     pointerStartRef.current = null;
     pointerCurrentRef.current = null;
+    activeCropHandleRef.current = null;
+    initialCropRef.current = null;
+    liveCropRectRef.current = null;
 
     if (!canvas || !start || !end) return;
 
     const scale = resolveToolScale(canvas.width, canvas.height, strokeSize);
 
     if (activeTool === 'crop') {
-      const rect = normalizeRect(start, end, canvas.width, canvas.height);
+      const rect =
+        activeHandle && liveCrop
+          ? liveCrop
+          : normalizeRect(start, end, canvas.width, canvas.height);
       if (rect.width >= 12 && rect.height >= 12) {
         setPendingCrop(rect);
       } else {
@@ -524,6 +617,12 @@ export function ImageEditor({
         return;
       }
 
+      if (e.key === 'Enter' && pendingCrop && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        e.preventDefault();
+        applyPendingCrop();
+        return;
+      }
+
       if (e.key === 'Escape') {
         if (pendingCrop) {
           e.preventDefault();
@@ -537,7 +636,7 @@ export function ImageEditor({
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handleRedo, handleUndo, handleUploadClick, onCancel, pendingCrop]);
+  }, [applyPendingCrop, handleRedo, handleUndo, handleUploadClick, onCancel, pendingCrop]);
 
   const showColorControls =
     activeTool === 'draw' ||
@@ -825,29 +924,43 @@ export function ImageEditor({
         </div>
       </div>
 
-      {/* Pending crop confirmation bar */}
-      {pendingCrop ? (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--accent-rule)] bg-[var(--accent-soft)] px-4 py-2 text-xs sm:px-6">
-          <span className="font-mono text-[var(--ink-primary)]">
-            Crop selection: {pendingCrop.width} × {pendingCrop.height}px
-          </span>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={applyPendingCrop}
-              className="btn-accent inline-flex h-7 items-center gap-1 rounded px-3 text-xs font-medium"
-            >
-              <CheckIcon className="h-3.5 w-3.5" />
-              Apply crop
-            </button>
-            <button
-              type="button"
-              onClick={() => setPendingCrop(null)}
-              className="btn-outline inline-flex h-7 items-center rounded px-2.5 text-xs font-medium"
-            >
-              Clear
-            </button>
-          </div>
+      {/* Stable crop control bar (shown whenever Crop tool is active so canvas never jumps vertically) */}
+      {activeTool === 'crop' || pendingCrop ? (
+        <div className="flex min-h-[44px] flex-wrap items-center justify-between gap-2 border-b border-[var(--accent-rule)] bg-[var(--accent-soft)] px-4 py-2 text-xs sm:px-6">
+          {pendingCrop ? (
+            <>
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
+                <span className="font-mono font-semibold text-[var(--ink-primary)]">
+                  Crop: {pendingCrop.width} × {pendingCrop.height}px
+                </span>
+                <span className="text-[var(--ink-secondary)]">
+                  Drag corners/edges to resize, or drag inside to move.
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={applyPendingCrop}
+                  className="btn-accent inline-flex h-7 items-center gap-1 rounded px-3 text-xs font-medium"
+                >
+                  <CheckIcon className="h-3.5 w-3.5" />
+                  Apply crop
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPendingCrop(null)}
+                  className="btn-outline inline-flex h-7 items-center rounded px-2.5 text-xs font-medium"
+                >
+                  Clear
+                </button>
+              </div>
+            </>
+          ) : (
+            <span className="text-[var(--ink-secondary)]">
+              Drag on the image to draw a crop box — then drag any corner or edge handle to adjust
+              its size before applying.
+            </span>
+          )}
         </div>
       ) : null}
 
@@ -883,9 +996,8 @@ export function ImageEditor({
               onPointerMove={handlePointerMove}
               onPointerUp={finishPointerInteraction}
               onPointerCancel={finishPointerInteraction}
-              className={`max-h-[54vh] w-auto max-w-full select-none touch-none ${
-                activeTool === 'crop' ? 'cursor-crosshair' : 'cursor-crosshair'
-              }`}
+              style={{ cursor: activeTool === 'crop' ? cropCursor : 'crosshair' }}
+              className="max-h-[54vh] w-auto max-w-full select-none touch-none"
             />
           )}
         </div>

@@ -54,7 +54,7 @@ export function OutputPanel({
       onNotify(
         'success',
         hasCustomInstructions
-          ? 'Image URL copied (URL only — click "Copy AI prompt" to include your typed instructions).'
+          ? 'URL only copied — click "Copy AI prompt + instructions" to include your typed instructions.'
           : 'Direct image URL copied to clipboard.',
       );
     } else {
@@ -85,7 +85,7 @@ export function OutputPanel({
             ) : (
               <>
                 <CopyIcon className="h-4 w-4" />
-                <span>Copy AI prompt</span>
+                <span>{hasCustomInstructions ? 'Copy AI prompt + instructions' : 'Copy AI prompt'}</span>
                 <kbd className="keycap-sm ml-1 hidden font-mono sm:inline-flex">
                   {isMac ? '⌘↵' : 'Ctrl↵'}
                 </kbd>
@@ -97,6 +97,11 @@ export function OutputPanel({
             type="button"
             onClick={handleCopyUrl}
             disabled={disabled}
+            title={
+              hasCustomInstructions
+                ? 'Copies only the raw image URL (excludes typed instructions)'
+                : 'Copy direct image URL'
+            }
             className="btn-outline inline-flex h-11 w-full items-center justify-center gap-2 rounded px-4 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
           >
             {urlCopy.status === 'copied' ? (
@@ -107,7 +112,7 @@ export function OutputPanel({
             ) : (
               <>
                 <LinkIcon className="h-4 w-4 text-[var(--ink-secondary)]" />
-                <span>Copy image URL</span>
+                <span>{hasCustomInstructions ? 'Copy URL only' : 'Copy image URL'}</span>
               </>
             )}
           </button>

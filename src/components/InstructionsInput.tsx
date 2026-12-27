@@ -69,7 +69,14 @@ export function InstructionsInput({
       </div>
 
       <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--ink-muted)]">
-        <span>Leave empty to let your AI inspect the image and wait for instructions.</span>
+        {value.trim().length > 0 ? (
+          <span role="status" className="font-medium text-[var(--accent-ink)]">
+            Press &ldquo;Copy AI prompt + instructions&rdquo; below to send this text with your
+            image — the bare URL alone will not include it.
+          </span>
+        ) : (
+          <span>Leave empty to let your AI inspect the image and wait for instructions.</span>
+        )}
         <span className="shrink-0 font-mono text-[11px]">
           {showCount ? `${value.length}/${MAX_INSTRUCTIONS_LENGTH}` : 'Client-side only'}
         </span>

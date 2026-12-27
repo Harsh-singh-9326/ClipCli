@@ -102,6 +102,137 @@ export function clampRect(rect: Rect, maxWidth: number, maxHeight: number): Rect
   return { x, y, width, height };
 }
 
+export type CropHandle = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w' | 'move';
+
+/**
+ * Hit-tests the 4 corner handles, 4 edge midpoint handles, and interior move area of a crop box.
+ */
+export function hitTestCropHandle(
+  point: Point,
+  crop: Rect,
+  hitRadius: number,
+): CropHandle | null {
+  const left = crop.x;
+  const right = crop.x + crop.width;
+  const top = crop.y;
+  const bottom = crop.y + crop.height;
+  const midX = crop.x + crop.width / 2;
+  const midY = crop.y + crop.height / 2;
+  const r = Math.max(6, hitRadius);
+
+  // Corner handles take highest priority
+  const corners: Array<{ handle: CropHandle; x: number; y: number }> = [
+    { handle: 'nw', x: left, y: top },
+    { handle: 'ne', x: right, y: top },
+    { handle: 'sw', x: left, y: bottom },
+    { handle: 'se', x: right, y: bottom },
+  ];
+  for (const c of corners) {
+    if (Math.hypot(point.x - c.x, point.y - c.y) <= r) {
+      return c.handle;
+    }
+  }
+
+  // Edge handles (midpoint OR anywhere along the edge border within hitRadius)
+  const edges: Array<{ handle: CropHandle; x: number; y: number }> = [
+    { handle: 'n', x: midX, y: top },
+    { handle: 's', x: midX, y: bottom },
+    { handle: 'w', x: left, y: midY },
+    { handle: 'e', x: right, y: midY },
+  ];
+  for (const e of edges) {
+    if (Math.hypot(point.x - e.x, point.y - e.y) <= r) {
+      return e.handle;
+    }
+  }
+
+  if (point.x >= left && point.x <= right && Math.abs(point.y - top) <= r * 0.75) return 'n';
+  if (point.x >= left && point.x <= right && Math.abs(point.y - bottom) <= r * 0.75) return 's';
+  if (point.y >= top && point.y <= bottom && Math.abs(point.x - left) <= r * 0.75) return 'w';
+  if (point.y >= top && point.y <= bottom && Math.abs(point.x - right) <= r * 0.75) return 'e';
+
+  // Interior drag moves the crop box without resizing
+  if (point.x > left && point.x < right && point.y > top && point.y < bottom) {
+    return 'move';
+  }
+
+  return null;
+}
+
+/**
+ * Applies a resize or move delta to an existing crop rectangle while respecting image bounds
+ * and minimum crop dimensions.
+ */
+export function applyCropHandleDrag(
+  initial: Rect,
+  handle: CropHandle,
+  delta: Point,
+  maxWidth: number,
+  maxHeight: number,
+  minSize = 16,
+): Rect {
+  const safeMinW = Math.min(minSize, maxWidth);
+  const safeMinH = Math.min(minSize, maxHeight);
+
+  if (handle === 'move') {
+    const nextX = Math.max(0, Math.min(maxWidth - initial.width, Math.round(initial.x + delta.x)));
+    const nextY = Math.max(
+      0,
+      Math.min(maxHeight - initial.height, Math.round(initial.y + delta.y)),
+    );
+    return { x: nextX, y: nextY, width: initial.width, height: initial.height };
+  }
+
+  let left = initial.x;
+  let right = initial.x + initial.width;
+  let top = initial.y;
+  let bottom = initial.y + initial.height;
+
+  if (handle === 'nw' || handle === 'w' || handle === 'sw') {
+    left = Math.max(0, Math.min(right - safeMinW, Math.round(initial.x + delta.x)));
+  }
+  if (handle === 'ne' || handle === 'e' || handle === 'se') {
+    right = Math.min(maxWidth, Math.max(left + safeMinW, Math.round(initial.x + initial.width + delta.x)));
+  }
+  if (handle === 'nw' || handle === 'n' || handle === 'ne') {
+    top = Math.max(0, Math.min(bottom - safeMinH, Math.round(initial.y + delta.y)));
+  }
+  if (handle === 'sw' || handle === 's' || handle === 'se') {
+    bottom = Math.min(
+      maxHeight,
+      Math.max(top + safeMinH, Math.round(initial.y + initial.height + delta.y)),
+    );
+  }
+
+  return {
+    x: left,
+    y: top,
+    width: Math.max(safeMinW, right - left),
+    height: Math.max(safeMinH, bottom - top),
+  };
+}
+
+export function cropHandleCursor(handle: CropHandle | null): string {
+  switch (handle) {
+    case 'nw':
+    case 'se':
+      return 'nwse-resize';
+    case 'ne':
+    case 'sw':
+      return 'nesw-resize';
+    case 'n':
+    case 's':
+      return 'ns-resize';
+    case 'e':
+    case 'w':
+      return 'ew-resize';
+    case 'move':
+      return 'move';
+    default:
+      return 'crosshair';
+  }
+}
+
 /**
  * Computes stroke width / blur radius / pixel block size scaled to the image's natural dimensions
  * so drawings and redactions look balanced on both small screenshots and 4K captures.

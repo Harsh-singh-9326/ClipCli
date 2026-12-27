@@ -2,10 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { parseUploadAccessOptions } from '../../shared/constants';
 import {
   applyBoxBlurToRgba,
+  applyCropHandleDrag,
   applyPixelateToRgba,
   clampRect,
   createEditorHistory,
+  cropHandleCursor,
   getActiveOperations,
+  hitTestCropHandle,
   normalizeRect,
   pushEditorOperation,
   redoEditorHistory,
@@ -124,6 +127,50 @@ describe('Local browser image editor utilities', () => {
     expect(sm.strokeWidth).toBeLessThan(md.strokeWidth);
     expect(md.strokeWidth).toBeLessThan(lg.strokeWidth);
     expect(sm.blockSize).toBeLessThan(lg.blockSize);
+  });
+
+  it('hit-tests all 8 crop resize handles plus interior move and resizes/clamps accurately', () => {
+    const crop = { x: 100, y: 80, width: 200, height: 120 };
+    expect(hitTestCropHandle({ x: 100, y: 80 }, crop, 14)).toBe('nw');
+    expect(hitTestCropHandle({ x: 300, y: 80 }, crop, 14)).toBe('ne');
+    expect(hitTestCropHandle({ x: 100, y: 200 }, crop, 14)).toBe('sw');
+    expect(hitTestCropHandle({ x: 300, y: 200 }, crop, 14)).toBe('se');
+    expect(hitTestCropHandle({ x: 200, y: 80 }, crop, 14)).toBe('n');
+    expect(hitTestCropHandle({ x: 200, y: 200 }, crop, 14)).toBe('s');
+    expect(hitTestCropHandle({ x: 100, y: 140 }, crop, 14)).toBe('w');
+    expect(hitTestCropHandle({ x: 300, y: 140 }, crop, 14)).toBe('e');
+    expect(hitTestCropHandle({ x: 200, y: 140 }, crop, 14)).toBe('move');
+    expect(hitTestCropHandle({ x: 20, y: 20 }, crop, 14)).toBeNull();
+
+    // Drag bottom-right corner outward
+    expect(applyCropHandleDrag(crop, 'se', { x: 40, y: 30 }, 500, 400)).toEqual({
+      x: 100,
+      y: 80,
+      width: 240,
+      height: 150,
+    });
+
+    // Drag top-left corner inward and clamp to minimum size
+    const shrunk = applyCropHandleDrag(crop, 'nw', { x: 500, y: 500 }, 500, 400, 20);
+    expect(shrunk.width).toBe(20);
+    expect(shrunk.height).toBe(20);
+    expect(shrunk.x + shrunk.width).toBe(300);
+    expect(shrunk.y + shrunk.height).toBe(200);
+
+    // Move entire crop box clamped within image bounds
+    expect(applyCropHandleDrag(crop, 'move', { x: 400, y: -200 }, 500, 400)).toEqual({
+      x: 300,
+      y: 0,
+      width: 200,
+      height: 120,
+    });
+
+    expect(cropHandleCursor('nw')).toBe('nwse-resize');
+    expect(cropHandleCursor('ne')).toBe('nesw-resize');
+    expect(cropHandleCursor('n')).toBe('ns-resize');
+    expect(cropHandleCursor('e')).toBe('ew-resize');
+    expect(cropHandleCursor('move')).toBe('move');
+    expect(cropHandleCursor(null)).toBe('crosshair');
   });
 });
 

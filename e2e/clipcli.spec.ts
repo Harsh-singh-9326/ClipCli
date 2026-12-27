@@ -103,6 +103,9 @@ test.describe('ClipCLI End-to-End, Editor, One-Time Access, Accessibility & Resp
     await expect(promptPre).toContainText(
       'User request:\n\nExplain why build step #2 failed → 日本語テスト\nCheck line 42.',
     );
+    await expect(page.getByText(/bare url alone will not include it/i)).toBeVisible();
+    await expect(page.getByRole('button', { name: /copy ai prompt \+ instructions/i })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^copy url only$/i })).toBeVisible();
 
     // Expand & collapse prompt preview
     await page.getByRole('button', { name: /expand/i }).click();
@@ -161,6 +164,33 @@ test.describe('ClipCLI End-to-End, Editor, One-Time Access, Accessibility & Resp
     await expect(page.getByRole('button', { name: /quick upload/i })).toBeVisible();
     await page.getByRole('button', { name: /redo edit/i }).click();
     await expect(page.getByRole('button', { name: /upload edited image/i })).toBeVisible();
+
+    // Crop tool: draw selection, resize its bottom-right handle, then apply crop
+    await page.getByRole('button', { name: /^crop$/i }).click();
+    const cropBox1 = await canvas.boundingBox();
+    expect(cropBox1).not.toBeNull();
+    if (cropBox1) {
+      // Draw initial crop box
+      await page.mouse.move(cropBox1.x + cropBox1.width * 0.15, cropBox1.y + cropBox1.height * 0.15);
+      await page.mouse.down();
+      await page.mouse.move(cropBox1.x + cropBox1.width * 0.6, cropBox1.y + cropBox1.height * 0.6);
+      await page.mouse.up();
+      const beforeResize = await page.getByText(/^Crop: \d+ × \d+px$/).textContent();
+
+      // Re-measure canvas box and drag bottom-right corner handle outward to resize without redrawing
+      const cropBox2 = await canvas.boundingBox();
+      expect(cropBox2).not.toBeNull();
+      if (cropBox2) {
+        await page.mouse.move(cropBox2.x + cropBox2.width * 0.6, cropBox2.y + cropBox2.height * 0.6);
+        await page.mouse.down();
+        await page.mouse.move(cropBox2.x + cropBox2.width * 0.85, cropBox2.y + cropBox2.height * 0.85);
+        await page.mouse.up();
+      }
+      const afterResize = await page.getByText(/^Crop: \d+ × \d+px$/).textContent();
+      expect(afterResize).not.toBe(beforeResize);
+
+      await page.getByRole('button', { name: /apply crop/i }).click();
+    }
 
     // Upload the locally edited image
     await page.getByRole('button', { name: /upload edited image/i }).click();

@@ -116,20 +116,21 @@ describe('ClipCLI App workflow', () => {
     );
     expect(promptPreview.textContent).toContain('one-time access URL');
 
-    // Typing instructions updates the prompt dynamically on the client
+    // Typing instructions updates the prompt dynamically and guides user to Copy AI prompt
     const textarea = screen.getByPlaceholderText(
       'What would you like your AI agent to do with this image?',
     );
     await user.type(textarea, 'Investigate this stack trace.');
     expect(promptPreview.textContent).toContain('User request:\n\nInvestigate this stack trace.');
+    expect(screen.getByText(/bare url alone will not include it/i)).toBeInTheDocument();
 
-    // Copy AI prompt
-    await user.click(screen.getByRole('button', { name: /copy ai prompt/i }));
+    // Copy AI prompt (+ instructions label)
+    await user.click(screen.getByRole('button', { name: /copy ai prompt \+ instructions/i }));
     expect(writeText).toHaveBeenCalledWith(expect.stringContaining('Investigate this stack trace.'));
     expect(screen.getByRole('button', { name: /prompt copied/i })).toBeInTheDocument();
 
-    // Copy raw URL
-    await user.click(screen.getByRole('button', { name: /^copy image url$/i }));
+    // Copy raw URL (clarified as "Copy URL only" when instructions are entered)
+    await user.click(screen.getByRole('button', { name: /^copy url only$/i }));
     expect(writeText).toHaveBeenLastCalledWith(mockRes.url);
 
     // Manual deletion
