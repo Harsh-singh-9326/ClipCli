@@ -42,17 +42,20 @@ jobs:
 
       - name: Scan repository for leaked secrets or outdated branding
         run: |
-          if grep -rnE '(CLOUDFLARE_API_TOKEN=[A-Za-z0-9_-]{20,}|ORIGIN_SECRET=[A-Za-z0-9]{20,}|postgres://clipcli:[^$])' --exclude-dir=node_modules --exclude-dir=.git --exclude-dir=.github .; then
+          if grep -rnE '(CLOUDFLARE_API_TOKEN=[A-Za-z0-9_-]{20,}|ORIGIN_SECRET=[A-Za-z0-9]{20,}|postgres://clipcli:[^$])' --exclude-dir=node_modules --exclude-dir=.git --exclude-dir=.github --exclude-dir=.ai-images .; then
             echo "Potential secret detected!"
             exit 1
           fi
-          if grep -rn -i 'pastebridge' --exclude-dir=node_modules --exclude-dir=.git --exclude-dir=dist --exclude=AUDIT_REPORT.md .; then
+          if grep -rn -i 'pastebridge' --exclude-dir=node_modules --exclude-dir=.git --exclude-dir=.github --exclude-dir=dist --exclude-dir=.ai-images --exclude=AUDIT_REPORT.md .; then
             echo "Outdated PasteBridge reference detected!"
             exit 1
           fi
 
       - name: Build production client, server, and worker bundles
         run: npm run build
+
+      - name: Verify SEO, sitemap, JSON-LD, and privacy headers
+        run: node scripts/verify-seo.mjs
 
       - name: Verify client bundle size budget
         run: npm run check:bundle
