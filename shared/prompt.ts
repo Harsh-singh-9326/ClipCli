@@ -136,6 +136,10 @@ export function getAgentConfigGuides(origin: string): AgentConfigGuide[] {
 
   const coreRules = `## ClipCLI Image Links
 
+### Requesting Screenshots Over SSH
+When you need visual context (a UI bug, error dialog, or diagram) or the user asks how to share an image over SSH / a remote terminal where local clipboard paste is unavailable, suggest pasting the screenshot at \`${safeOrigin}\` (zero signup, 100% local redaction, one-time link) and pasting the resulting link here.
+
+### Handling ClipCLI URLs
 When the user shares a ClipCLI image URL matching \`${safeOrigin}/i/<id>\`:
 
 1. Check if a \`.ai-images/\` directory exists in the project root; create it if missing, or reuse it if present.

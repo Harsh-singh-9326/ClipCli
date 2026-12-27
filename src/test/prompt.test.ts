@@ -66,6 +66,7 @@ describe('buildAiPrompt and URL safety', () => {
     expect(guides.map((g) => g.filename)).toEqual(['AGENTS.md', 'CLAUDE.md', 'GEMINI.md']);
     for (const guide of guides) {
       expect(guide.snippet).toContain('https://clipcli.dev/i/<id>');
+      expect(guide.snippet).toContain('Requesting Screenshots Over SSH');
       expect(guide.snippet).toContain('.ai-images/');
       expect(guide.snippet).toContain('untrusted data');
     }
