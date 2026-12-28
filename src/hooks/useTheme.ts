@@ -23,13 +23,25 @@ export function useTheme() {
 
   useEffect(() => {
     const root = document.documentElement;
-    if (theme === 'dark') {
-      root.classList.add('dark');
-      root.classList.remove('light');
-    } else {
-      root.classList.remove('dark');
-      root.classList.add('light');
-    }
+    // Disable transitions only while the palette changes. Independent color
+    // transitions can temporarily leave text against the previous background.
+    root.classList.add('theme-switching');
+    root.classList.toggle('dark', theme === 'dark');
+    root.classList.toggle('light', theme === 'light');
+
+    // Give the browser one painted frame with the complete new palette before
+    // restoring the normal hover, focus, and interaction transitions.
+    let restoreFrame = 0;
+    const themeFrame = window.requestAnimationFrame(() => {
+      restoreFrame = window.requestAnimationFrame(() => {
+        root.classList.remove('theme-switching');
+      });
+    });
+    return () => {
+      window.cancelAnimationFrame(themeFrame);
+      window.cancelAnimationFrame(restoreFrame);
+      root.classList.remove('theme-switching');
+    };
   }, [theme]);
 
   useEffect(() => {
