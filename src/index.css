@@ -23,7 +23,7 @@
     /* Signal Vermilion — single intentional hardware accent (>= 5.1:1 with #fff) */
     --accent: #c43c14;
     --accent-hover: #a8310e;
-    --accent-ink: #b5350f;
+    --accent-ink: #a52d0c;
     --accent-soft: rgba(196, 60, 20, 0.08);
     --accent-rule: rgba(196, 60, 20, 0.34);
     /* Semantic status */
@@ -270,6 +270,14 @@
     background-color: var(--bg-hover);
     color: var(--ink-primary);
   }
+}
+
+/* Apply both sides of the theme palette atomically instead of transitioning
+   through low-contrast intermediate foreground and background colors. */
+html.theme-switching *,
+html.theme-switching *::before,
+html.theme-switching *::after {
+  transition-property: none !important;
 }
 
 @media (prefers-reduced-motion: reduce) {

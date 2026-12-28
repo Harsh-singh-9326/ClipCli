@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator } from '@playwright/test';
 import { createTestPng } from '../shared/test-images';
 
 // Valid 1x1 transparent PNG (68 bytes)
@@ -10,6 +10,68 @@ const VALID_1X1_PNG = Buffer.from(
 
 // Valid 64x64 PNG with strict IEEE CRC-32 checksums for canvas editing & upload tests
 const VALID_64X64_PNG = Buffer.from(createTestPng({ width: 64, height: 64 }));
+
+// Sample actual text/background contrast before a theme switch and through its animation.
+// A one-pixel canvas composites translucent backgrounds against their ancestors.
+async function themeContrastSamples(target: Locator, toggleCount = 1) {
+  return target.evaluate(async (element, count) => {
+    const themeToggle = document.querySelector<HTMLButtonElement>(
+      'button[aria-label^="Switch to "][aria-label$=" mode"]',
+    );
+    const root = document.documentElement;
+    const before = root.classList.contains('dark');
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 1;
+    const context = canvas.getContext('2d', { willReadFrequently: true });
+    if (!themeToggle || !context) throw new Error('Unable to sample theme contrast');
+
+    const luminance = (rgba: Uint8ClampedArray) => {
+      const [r, g, b] = Array.from(rgba.slice(0, 3), (value) => {
+        const channel = value / 255;
+        return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+
+    const sample = () => {
+      const ancestors: Element[] = [];
+      for (let ancestor: Element | null = element; ancestor; ancestor = ancestor.parentElement) {
+        ancestors.unshift(ancestor);
+      }
+      context.fillStyle = '#ffffff';
+      context.fillRect(0, 0, 1, 1);
+      for (const ancestor of ancestors) {
+        context.fillStyle = getComputedStyle(ancestor).backgroundColor;
+        context.fillRect(0, 0, 1, 1);
+      }
+      const background = luminance(context.getImageData(0, 0, 1, 1).data);
+      context.fillStyle = getComputedStyle(element).color;
+      context.fillRect(0, 0, 1, 1);
+      const foreground = luminance(context.getImageData(0, 0, 1, 1).data);
+      return (Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05);
+    };
+
+    const ratios = [sample()];
+    // Toggle in the page so the test can observe even the first animated frame.
+    const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    for (let i = 0; i < count; i++) {
+      themeToggle.click();
+      await nextFrame();
+      ratios.push(sample());
+    }
+    const start = performance.now();
+    do {
+      await nextFrame();
+      ratios.push(sample());
+    } while (performance.now() - start < 220);
+
+    return {
+      changed: root.classList.contains('dark') !== before,
+      minimum: Math.min(...ratios),
+      transitionsRestored: !root.classList.contains('theme-switching'),
+    };
+  }, toggleCount);
+}
 
 test.describe('ClipCLI End-to-End, Editor, One-Time Access, Accessibility & Responsive Suite', () => {
   test.beforeEach(async ({ page }) => {
@@ -292,6 +354,47 @@ test.describe('ClipCLI End-to-End, Editor, One-Time Access, Accessibility & Resp
     await expect(page.getByText(/bearer-link access model/i)).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog')).toBeHidden();
+  });
+
+  test('keeps selected Redact and URL label contrast through both theme switches', async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'light' });
+    await page.goto('/');
+    await page.locator('input[type="file"]').first().setInputFiles({
+      name: 'contrast-check.png',
+      mimeType: 'image/png',
+      buffer: VALID_64X64_PNG,
+    });
+    const redact = page.getByRole('button', { name: /^redact$/i });
+    await expect(redact).toHaveAttribute('aria-pressed', 'true');
+    const redactLabel = redact.locator('span');
+
+    for (const direction of ['light to dark', 'dark to light']) {
+      const result = await themeContrastSamples(redactLabel);
+      expect(result.changed).toBe(true);
+      expect.soft(result.minimum, `Redact contrast ${direction}`).toBeGreaterThanOrEqual(4.5);
+    }
+
+    await page.getByRole('button', { name: /quick upload/i }).click();
+    await expect(page.locator('#direct-image-url')).toBeVisible();
+    const urlLabel = page.locator('label[for="direct-image-url"]');
+
+    for (const direction of ['light to dark', 'dark to light']) {
+      const result = await themeContrastSamples(urlLabel);
+      expect(result.changed).toBe(true);
+      expect.soft(result.minimum, `URL label contrast ${direction}`).toBeGreaterThanOrEqual(4.5);
+      expect(result.transitionsRestored).toBe(true);
+    }
+
+    const rapid = await themeContrastSamples(urlLabel, 3);
+    expect(rapid.changed).toBe(true);
+    expect(rapid.minimum, 'URL label contrast after rapid toggles').toBeGreaterThanOrEqual(4.5);
+    expect(rapid.transitionsRestored).toBe(true);
+
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const reducedMotion = await themeContrastSamples(urlLabel);
+    expect(reducedMotion.changed).toBe(true);
+    expect(reducedMotion.minimum, 'URL label contrast with reduced motion').toBeGreaterThanOrEqual(4.5);
+    expect(reducedMotion.transitionsRestored).toBe(true);
   });
 
   test('has zero horizontal overflow across 320px to 1920px viewports in empty, editor, and uploaded states', async ({
