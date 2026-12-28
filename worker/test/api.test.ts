@@ -345,4 +345,42 @@ describe('ClipCLI Worker API functional suite', () => {
     expect(stats2.lastDeletedCount).toBe(0);
     expect(stats2.activeObjects).toBe(1);
   });
+
+  it('rejects oversized streamed multipart uploads without Content-Length early', async () => {
+    const env = makeEnv(bucket, { MAX_FILE_BYTES: '1024' });
+    const boundary = '----ClipCLIWorkerBoundary';
+    let chunksPulled = 0;
+
+    const oversizedStream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        chunksPulled += 1;
+        if (chunksPulled === 1) {
+          controller.enqueue(
+            new TextEncoder().encode(
+              `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="big.png"\r\nContent-Type: image/png\r\n\r\n`,
+            ),
+          );
+          return;
+        }
+        if (chunksPulled <= 100) {
+          controller.enqueue(new Uint8Array(32 * 1024));
+        } else {
+          controller.close();
+        }
+      },
+    });
+
+    const res = await app.fetch(
+      new Request('https://clipcli.dev/api/v1/images', {
+        method: 'POST',
+        headers: { 'Content-Type': `multipart/form-data; boundary=${boundary}` },
+        body: oversizedStream,
+        duplex: 'half',
+      } as RequestInit),
+      env,
+    );
+
+    expect(res.status).toBe(413);
+    expect(chunksPulled).toBeLessThan(10);
+  });
 });

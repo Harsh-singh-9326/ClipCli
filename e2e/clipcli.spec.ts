@@ -12,12 +12,6 @@ const VALID_1X1_PNG = Buffer.from(
 const VALID_64X64_PNG = Buffer.from(createTestPng({ width: 64, height: 64 }));
 
 test.describe('ClipCLI End-to-End, Editor, One-Time Access, Accessibility & Responsive Suite', () => {
-  test.beforeEach(async ({ page }) => {
-    // Silence third-party Cloudflare Web Analytics RUM on localhost (127.0.0.1)
-    await page.route('**/*cloudflareinsights.com/**', (route) =>
-      route.fulfill({ status: 204, body: '' }),
-    );
-  });
   test('one-time default workflow: local staging -> quick upload -> HEAD non-consuming -> 1st GET 200 -> 2nd GET 404/410 -> prompt & copy', async ({
     page,
     request,

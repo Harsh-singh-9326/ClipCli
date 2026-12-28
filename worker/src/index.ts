@@ -263,7 +263,8 @@ export function createApp() {
 
     // Pre-check Content-Length header before reading payload
     const contentLengthHeader = c.req.header('Content-Length');
-    const contentTypeHeader = (c.req.header('Content-Type') ?? '').toLowerCase();
+    const rawContentType = c.req.header('Content-Type') ?? '';
+    const contentTypeHeader = rawContentType.toLowerCase();
     const isMultipart = contentTypeHeader.startsWith('multipart/form-data');
     // Allow minor overhead (64 KB) for multipart boundary/headers
     const maxBodyBytes = isMultipart ? config.maxFileBytes + 65_536 : config.maxFileBytes;
@@ -287,7 +288,13 @@ export function createApp() {
 
     try {
       if (isMultipart) {
-        const formData = await c.req.raw.formData();
+        if (!c.req.raw.body) {
+          return jsonError(c, 400, 'EMPTY_BODY', 'Request body is empty.');
+        }
+        const boundedMultipartBytes = await readBoundedStream(c.req.raw.body, maxBodyBytes);
+        const formData = await new Response(new Uint8Array(boundedMultipartBytes), {
+          headers: { 'Content-Type': rawContentType },
+        }).formData();
         const fileEntry = formData.get('file') as File | string | null;
         if (!fileEntry || typeof fileEntry === 'string') {
           return jsonError(

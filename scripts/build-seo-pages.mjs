@@ -682,7 +682,6 @@ function renderPage(page) {
       <a href="https://github.com/Harsh-singh-9326/ClipCli" target="_blank" rel="noopener noreferrer">GitHub</a>
     </span>
   </footer>
-  <script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "06d3f87bb44a402194b5cfb0eb0119b2"}'></script>
 </body>
 </html>
 `;

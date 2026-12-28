@@ -108,20 +108,23 @@ export default function LegalModal({ initialTab, onClose }: LegalModalProps) {
             <div className="space-y-3 text-sm leading-relaxed text-[var(--ink-secondary)]">
               <p>
                 <strong className="font-semibold text-[var(--ink-primary)]">
-                  Bearer-link access model:
+                  Bearer-link access model (not end-to-end encrypted):
                 </strong>{' '}
                 Each upload receives a cryptographically random 192-bit URL. Anyone who possesses
-                that URL can download the image until it expires or is deleted. ClipCLI is not
-                end-to-end encrypted or account-private storage.
+                that URL can download the image until it is consumed, expires, or is deleted.
+                ClipCLI is not end-to-end encrypted or account-private storage — images are stored
+                unencrypted on the server while active, so the server operator can technically
+                access them until deletion. Redact sensitive information locally before uploading,
+                or self-host ClipCLI for confidential screenshots.
               </p>
               <p>
                 <strong className="font-semibold text-[var(--ink-primary)]">
                   Automatic deletion:
                 </strong>{' '}
-                Images expire 5 hours after upload and immediately become inaccessible at the
-                application layer. Background cleanup removes expired files from SSD storage and
-                metadata from PostgreSQL every 5 minutes. Manual deletion revokes access and
-                removes the stored file immediately.
+                One-time links (default) are deleted immediately after the first successful download
+                and auto-expire after 5 hours if unused. Custom expiry links expire after the chosen
+                1–5 hour window. Background cleanup sweeps expired files from storage and metadata
+                from PostgreSQL every 5 minutes, and manual deletion revokes access immediately.
               </p>
               <p>
                 <strong className="font-semibold text-[var(--ink-primary)]">

@@ -527,8 +527,116 @@ describe('ClipCLI Origin Server (PostgreSQL + SSD) security, expiration & recove
       const traversal = await app.fetch(new Request('http://localhost:8788/../../etc/passwd'));
       expect(traversal.status).toBe(200);
       expect(await traversal.text()).toContain('ClipCLI Self-Hosted');
+
+      // /internal/stats must stay locked down when no ORIGIN_SECRET is configured
+      const unauthStats = await app.fetch(new Request('http://localhost:8788/internal/stats'));
+      expect(unauthStats.status).toBe(403);
     } finally {
       await fs.rm(staticDir, { recursive: true, force: true });
     }
+  });
+
+  it('requires X-ClipCLI-Origin-Secret on /internal/stats while keeping /internal/healthz accessible', async () => {
+    const { app } = createOriginApp(makeConfig(), {
+      pool: pool as unknown as Pool,
+      store,
+    });
+
+    const healthz = await app.fetch(new Request('http://127.0.0.1:8788/internal/healthz'));
+    expect(healthz.status).toBe(200);
+
+    const noSecret = await app.fetch(new Request('http://127.0.0.1:8788/internal/stats'));
+    expect(noSecret.status).toBe(403);
+
+    const wrongSecret = await app.fetch(
+      new Request('http://127.0.0.1:8788/internal/stats', {
+        headers: { 'X-ClipCLI-Origin-Secret': 'wrong-secret' },
+      }),
+    );
+    expect(wrongSecret.status).toBe(403);
+
+    const validSecret = await app.fetch(
+      new Request('http://127.0.0.1:8788/internal/stats', {
+        headers: { 'X-ClipCLI-Origin-Secret': TEST_SECRET },
+      }),
+    );
+    expect(validSecret.status).toBe(200);
+    expect(validSecret.headers.get('cache-control')).toContain('no-store');
+    const body = (await validSecret.json()) as { activeImages: number };
+    expect(body.activeImages).toBe(0);
+  });
+
+  it('enforces streaming body limit on multipart uploads without Content-Length and accepts valid streamed multipart', async () => {
+    const { app } = createOriginApp(makeConfig({ maxFileBytes: 1024 }), {
+      pool: pool as unknown as Pool,
+      store,
+    });
+
+    const boundary = '----ClipCLITestBoundary';
+    let chunksPulled = 0;
+    const oversizedStream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        chunksPulled += 1;
+        if (chunksPulled === 1) {
+          controller.enqueue(
+            new TextEncoder().encode(
+              `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="big.png"\r\nContent-Type: image/png\r\n\r\n`,
+            ),
+          );
+          return;
+        }
+        // Emit 32 KB chunks up to 100 chunks (3.2 MB) — must be cut off long before finishing
+        if (chunksPulled <= 100) {
+          controller.enqueue(new Uint8Array(32 * 1024));
+        } else {
+          controller.close();
+        }
+      },
+    });
+
+    const oversizedReq = new Request('https://origin.local/api/v1/images', {
+      method: 'POST',
+      headers: {
+        'X-ClipCLI-Origin-Secret': TEST_SECRET,
+        'Content-Type': `multipart/form-data; boundary=${boundary}`,
+      },
+      body: oversizedStream,
+      duplex: 'half',
+    } as RequestInit);
+
+    const rejected = await app.fetch(oversizedReq);
+    expect(rejected.status).toBe(413);
+    const errJson = (await rejected.json()) as { error: { code: string } };
+    expect(errJson.error.code).toBe('FILE_TOO_LARGE');
+    // Limit is 1024 + 65536 = 66560 bytes -> should stop after ~4 chunks, never pulling all 100 chunks
+    expect(chunksPulled).toBeLessThan(10);
+
+    // Valid small streamed multipart upload without Content-Length still succeeds
+    const png = createTestPng();
+    const prefix = new TextEncoder().encode(
+      `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="ok.png"\r\nContent-Type: image/png\r\n\r\n`,
+    );
+    const suffix = new TextEncoder().encode(`\r\n--${boundary}--\r\n`);
+    const validStream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(prefix);
+        controller.enqueue(png);
+        controller.enqueue(suffix);
+        controller.close();
+      },
+    });
+
+    const validReq = new Request('https://origin.local/api/v1/images', {
+      method: 'POST',
+      headers: {
+        'X-ClipCLI-Origin-Secret': TEST_SECRET,
+        'Content-Type': `multipart/form-data; boundary=${boundary}`,
+      },
+      body: validStream,
+      duplex: 'half',
+    } as RequestInit);
+
+    const accepted = await app.fetch(validReq);
+    expect(accepted.status).toBe(201);
   });
 });

@@ -1,5 +1,6 @@
 import { serve } from '@hono/node-server';
 import { Hono, type Context } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import fs from 'node:fs/promises';
 import type { Server as HttpServer } from 'node:http';
 import path from 'node:path';
@@ -262,7 +263,7 @@ export function createOriginApp(config: ServerConfig, deps: OriginAppDeps) {
 
   const app = new Hono();
 
-  // Internal localhost-only liveness probe (never proxied publicly)
+  // Internal localhost-only liveness probe (never proxied publicly; returns only { ok })
   app.get('/internal/healthz', async (c) => {
     try {
       await pool.query('SELECT 1');
@@ -272,25 +273,12 @@ export function createOriginApp(config: ServerConfig, deps: OriginAppDeps) {
     }
   });
 
-  // Internal localhost-only anonymous analytics summary (never proxied publicly)
-  app.get('/internal/stats', async (c) => {
-    try {
-      const [summary, storage] = await Promise.all([
-        getAnalyticsSummary(pool),
-        getStorageTotals(pool),
-      ]);
-      return c.json({ ...summary, activeImages: storage.activeObjects, activeBytes: storage.totalBytes }, 200);
-    } catch {
-      return c.json({ error: 'Stats unavailable' }, 503);
-    }
-  });
-
-  // Strict origin-secret authentication on proxied API and image routes (optional in standalone Docker mode)
+  // Strict origin-secret authentication on all non-healthz routes (optional in standalone Docker mode)
   app.use('*', async (c, next) => {
-    if (config.requireOriginSecret === false) {
+    if (c.req.path === '/internal/healthz') {
       return next();
     }
-    if (c.req.path === '/internal/healthz' || c.req.path === '/internal/stats') {
+    if (config.requireOriginSecret === false) {
       return next();
     }
     const providedSecret = c.req.header('X-ClipCLI-Origin-Secret') ?? '';
@@ -298,6 +286,33 @@ export function createOriginApp(config: ServerConfig, deps: OriginAppDeps) {
       return c.text('Forbidden', 403);
     }
     return next();
+  });
+
+  // Internal anonymous analytics summary — always requires a configured origin secret
+  app.get('/internal/stats', async (c) => {
+    const providedSecret = c.req.header('X-ClipCLI-Origin-Secret') ?? '';
+    if (
+      config.originSecret.length < 32 ||
+      !providedSecret ||
+      !constantTimeEqual(providedSecret, config.originSecret)
+    ) {
+      return c.text('Forbidden', 403);
+    }
+    try {
+      const [summary, storage] = await Promise.all([
+        getAnalyticsSummary(pool),
+        getStorageTotals(pool),
+      ]);
+      for (const [k, v] of Object.entries(buildSecurityHeaders('api', true))) {
+        c.header(k, v);
+      }
+      return c.json(
+        { ...summary, activeImages: storage.activeObjects, activeBytes: storage.totalBytes },
+        200,
+      );
+    } catch {
+      return c.json({ error: 'Stats unavailable' }, 503);
+    }
   });
 
   // API security headers & CORS
@@ -350,8 +365,20 @@ export function createOriginApp(config: ServerConfig, deps: OriginAppDeps) {
     return c.json(response, dbOk ? 200 : 503);
   });
 
-  // Upload endpoint
-  app.post('/api/v1/images', async (c) => {
+  // Upload endpoint with streaming body limit (protects against chunked uploads without Content-Length)
+  app.post(
+    '/api/v1/images',
+    bodyLimit({
+      maxSize: config.maxFileBytes + 65_536,
+      onError: (c) =>
+        jsonError(
+          c,
+          413,
+          'FILE_TOO_LARGE',
+          `Image exceeds the ${Math.round((config.maxFileBytes / (1024 * 1024)) * 10) / 10} MB size limit.`,
+        ),
+    }),
+    async (c) => {
     if (!config.uploadsEnabled) {
       return jsonError(
         c,
@@ -420,7 +447,8 @@ export function createOriginApp(config: ServerConfig, deps: OriginAppDeps) {
       }
 
       const contentLengthHeader = c.req.header('Content-Length');
-      const contentTypeHeader = (c.req.header('Content-Type') ?? '').toLowerCase();
+      const rawContentType = c.req.header('Content-Type') ?? '';
+      const contentTypeHeader = rawContentType.toLowerCase();
       const isMultipart = contentTypeHeader.startsWith('multipart/form-data');
       const maxBodyBytes = isMultipart ? config.maxFileBytes + 65_536 : config.maxFileBytes;
 
@@ -443,7 +471,13 @@ export function createOriginApp(config: ServerConfig, deps: OriginAppDeps) {
 
       try {
         if (isMultipart) {
-          const formData = await c.req.raw.formData();
+          if (!c.req.raw.body) {
+            return jsonError(c, 400, 'EMPTY_BODY', 'Request body is empty.');
+          }
+          const boundedMultipartBytes = await readBoundedStream(c.req.raw.body, maxBodyBytes);
+          const formData = await new Response(new Uint8Array(boundedMultipartBytes), {
+            headers: { 'Content-Type': rawContentType },
+          }).formData();
           const fileEntry = formData.get('file') as File | string | null;
           if (!fileEntry || typeof fileEntry === 'string') {
             return jsonError(
@@ -572,7 +606,8 @@ export function createOriginApp(config: ServerConfig, deps: OriginAppDeps) {
         activeUploadsByIp.set(clientIp, remaining);
       }
     }
-  });
+    },
+  );
 
   // Delete image endpoint
   app.delete('/api/v1/images/:id', async (c) => {
@@ -626,8 +661,15 @@ export function createOriginApp(config: ServerConfig, deps: OriginAppDeps) {
     return c.json(response, 200);
   });
 
-  // Abuse report endpoint with 8 KB body limit
-  app.post('/api/v1/abuse', async (c) => {
+  // Abuse report endpoint with streaming 8 KB body limit
+  app.post(
+    '/api/v1/abuse',
+    bodyLimit({
+      maxSize: 8192,
+      onError: (c) =>
+        jsonError(c, 413, 'FILE_TOO_LARGE', 'Abuse report payload is too large.'),
+    }),
+    async (c) => {
     const clientIp = getTrustedClientIp(c.req.raw, config.environment);
     const rate = await abuseLimiter.limit({ key: `abuse:${clientIp}` });
     if (!rate.success) {
@@ -694,7 +736,8 @@ export function createOriginApp(config: ServerConfig, deps: OriginAppDeps) {
         'Thank you. Your report has been recorded for review. Temporary images also expire automatically within 5 hours.',
     };
     return c.json(response, 202);
-  });
+    },
+  );
 
   // Anonymous daily unique-visit counter (daily-rotated salted hash, zero PII/cookies)
   app.post('/api/v1/visit', async (c) => {
